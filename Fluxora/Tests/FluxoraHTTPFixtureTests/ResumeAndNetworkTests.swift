@@ -246,7 +246,8 @@ struct NetworkScenarioTests {
         let server = try HTTPFixtureServer(scenarios: [
             FixtureScenario(
                 path: "/file", fixture: fixture,
-                behavior: .streaming(chunkSize: 256, delayMS: 20, disconnectAfterBytes: nil)
+                // Generous chunk delay so requests overlap even on heavily loaded CI runners.
+                behavior: .streaming(chunkSize: 256, delayMS: 500, disconnectAfterBytes: nil)
             ),
         ])
         defer { server.stop() }
@@ -323,7 +324,8 @@ struct NetworkScenarioTests {
         let server = try HTTPFixtureServer(scenarios: [
             FixtureScenario(
                 path: "/file", fixture: fixture,
-                behavior: .streaming(chunkSize: 256, delayMS: 20, disconnectAfterBytes: nil)
+                // Generous chunk delay so requests overlap even on heavily loaded CI runners.
+                behavior: .streaming(chunkSize: 256, delayMS: 500, disconnectAfterBytes: nil)
             ),
         ])
         defer { server.stop() }
@@ -335,7 +337,7 @@ struct NetworkScenarioTests {
 
         DispatchQueue.concurrentPerform(iterations: 10) { index in
             do {
-                let response = try rawRequest(port: port, path: "/file", timeoutSeconds: 10)
+                let response = try rawRequest(port: port, path: "/file", timeoutSeconds: 60) // Generous timeout for heavily loaded CI runners.)
                 if response.status == 200, response.body.count == 2048 {
                     results.mutate { $0[index] = sha256Hex(response.body) }
                 } else {
