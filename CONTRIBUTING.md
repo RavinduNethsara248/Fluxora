@@ -8,8 +8,8 @@ Thank you for your interest in contributing to Fluxora, a native macOS download 
 2. Clone your fork:
 
 ```bash
-git clone https://github.com/RavinduNethsara248/Fluxora.git
-cd Fluxora
+git clone https://github.com/<your-username>/Fluxora.git
+cd Fluxora/Fluxora
 ```
 
 3. Build the project:
