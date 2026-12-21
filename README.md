@@ -16,6 +16,8 @@ Fast, clean, and familiar downloads — no Electron, no account, no compromises.
 
 **Fluxora** is a native macOS download manager built with SwiftUI. It provides a fast, clean, and familiar Mac experience for downloading files, tracking progress, and organizing completed downloads.
 
+![Fluxora main window](docs/screenshots/main-window.jpg)
+
 ## Features
 
 - Native SwiftUI interface designed for macOS
