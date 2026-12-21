@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+
+# Swift Package Manager
+.build/
+.build-clean/
+.swiftpm/
+
+# Xcode (from Phase 1B onward)
+xcuserdata/
+*.xcodeproj/project.xcworkspace/xcuserdata/
+DerivedData/
+Build/
+
+# Built app bundle (Scripts/build-app.sh output)
+dist/
+
+# Temporary / disposable
+*.log
+.scratch-toolchain-verify/
+
+# Note: Package.resolved is intentionally NOT ignored (lockfile).

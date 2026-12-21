@@ -1,0 +1,28 @@
+# Fluxora CI — build and test the Swift package.
+#
+# Status: NOT RUN as of v0.1.0 (repository not public). When
+# enabled: least-privilege permissions, no secrets, no releases.
+# Pin note: the default "checkout" action here should be pinned to a
+# verified commit identifier before first public run.
+name: build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Verify prerequisites
+        run: Scripts/doctor.sh
+      - name: Build (debug + release)
+        run: Scripts/build.sh
+      - name: Run tests
+        run: Scripts/test.sh

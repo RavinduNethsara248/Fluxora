@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "Fluxora",
+  "version": "1.11.0",
+  "description": "Send links, media pages and magnet links to the Fluxora download manager on macOS.",
+  "minimum_chrome_version": "116",
+  "permissions": [
+    "contextMenus",
+    "downloads",
+    "storage",
+    "activeTab"
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Fluxora",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}
