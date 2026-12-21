@@ -1,6 +1,18 @@
+<div align="center">
+
 # Fluxora
 
-![Platform](https://img.shields.io/badge/platform-macOS-blue) ![Swift](https://img.shields.io/badge/Swift-5.9+-orange) ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Release](https://img.shields.io/badge/release-v1.16.0-brightgreen)
+**A native macOS download manager built with SwiftUI**
+
+Fast, clean, and familiar downloads — no Electron, no account, no compromises.
+
+[![Build](https://github.com/RavinduNethsara248/Fluxora/actions/workflows/build.yml/badge.svg)](https://github.com/RavinduNethsara248/Fluxora/actions/workflows/build.yml) ![Platform](https://img.shields.io/badge/platform-macOS-blue) ![Swift](https://img.shields.io/badge/Swift-5.9+-orange) ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Release](https://img.shields.io/badge/release-v1.16.0-brightgreen)
+
+[Features](#features) · [Installation](#installation) · [Building from Source](#building-from-source) · [Tech Stack](#tech-stack) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Contributing](#contributing) · [License](#license)
+
+</div>
+
+---
 
 **Fluxora** is a native macOS download manager built with SwiftUI. It provides a fast, clean, and familiar Mac experience for downloading files, tracking progress, and organizing completed downloads.
 
@@ -26,15 +38,15 @@
 
 ## Building from Source
 
-Clone the repository and build with Swift Package Manager:
+The Swift package lives in the `Fluxora/` subfolder, where `Package.swift` is located. Clone the repository and build with Swift Package Manager:
 
 ```bash
 git clone https://github.com/RavinduNethsara248/Fluxora.git
-cd Fluxora
+cd Fluxora/Fluxora
 swift build
 ```
 
-To run during development, use `swift run`. Alternatively, open the project in Xcode, select the Fluxora scheme, and press **Run** (Cmd+R).
+To run during development, use `swift run` from the same folder. Alternatively, open `Fluxora/Package.swift` in Xcode, select the Fluxora scheme, and press **Run** (Cmd+R).
 
 ## Tech Stack
 
@@ -43,7 +55,34 @@ To run during development, use `swift run`. Alternatively, open the project in X
 - **Platform:** macOS (native app)
 - **Networking:** URLSession / Foundation
 - **Build System:** Swift Package Manager and Xcode
-- **CI:** GitHub Actions (`macos-latest`, `swift build`)
+- **CI:** GitHub Actions (`macos-latest`, `swift build` in the `Fluxora/` working directory)
+
+## Architecture
+
+Fluxora is a modular Swift Package. The package root is the `Fluxora/` subfolder:
+
+```text
+Fluxora/                  Swift package root (Package.swift)
+  Sources/
+    FluxoraApp/           SwiftUI app entry point and views
+    Core/                 Shared core models and utilities
+    Engine/               Download engine
+    Store/                Persistence and download store
+    Bridge/               Bridging / integration layer
+    CLI/                  Command-line interface
+    Discover/             Discovery features
+    Media/                Media handling
+    Organize/             File organization
+    Torrent/              Torrent support
+    HTTPFixture/          HTTP test fixtures
+    HTTPFixtureSupport/   Fixture support code
+  Tests/                  Unit tests
+  Extension/              App / browser extension code
+  Resources/              App resources and icon assets
+  Scripts/                Build and maintenance scripts
+```
+
+Each module under `Sources/` is a separate Swift Package target, keeping the app target (`FluxoraApp`) thin and the download, storage, media, and torrent logic independently testable.
 
 ## Roadmap
 
@@ -56,7 +95,7 @@ To run during development, use `swift run`. Alternatively, open the project in X
 
 ## Contributing
 
-Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening an issue or pull request.
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before opening an issue or pull request. For security issues, see [SECURITY.md](SECURITY.md).
 
 ## License
 
