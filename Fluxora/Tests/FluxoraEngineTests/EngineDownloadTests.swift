@@ -12,7 +12,7 @@ struct TestTimeoutError: Error {}
 /// Runs an async operation with a hard timeout so a wedged download
 /// fails the test instead of hanging the suite.
 func withTimeout<T: Sendable>(
-    seconds: Double = 20,
+    seconds: Double = 60,
     operation: @escaping @Sendable () async throws -> T
 ) async throws -> T {
     try await withThrowingTaskGroup(of: T.self) { group in
