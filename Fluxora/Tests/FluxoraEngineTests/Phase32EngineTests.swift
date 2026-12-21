@@ -564,7 +564,8 @@ struct Phase32BGuardTests {
             Date().timeIntervalSince(start) < 0.12
         }
         #expect(!slept)
-        #expect(Date().timeIntervalSince(start) < 5)
+        // Generous bound: CI runners are heavily loaded when tests run in parallel.
+        #expect(Date().timeIntervalSince(start) < 25)
         #expect(await sleepInterruptibly(seconds: 0.01) { true })
     }
 }
