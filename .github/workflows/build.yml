@@ -16,3 +16,6 @@ jobs:
       - name: Build
         working-directory: Fluxora
         run: swift build
+      - name: Test
+        working-directory: Fluxora
+        run: swift test
