@@ -6,7 +6,7 @@
 
 Fast, clean, and familiar downloads — no Electron, no account, no compromises.
 
-[![Build](https://github.com/RavinduNethsara248/Fluxora/actions/workflows/build.yml/badge.svg)](https://github.com/RavinduNethsara248/Fluxora/actions/workflows/build.yml) ![Platform](https://img.shields.io/badge/platform-macOS-blue) ![Swift](https://img.shields.io/badge/Swift-5.9+-orange) ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Release](https://img.shields.io/badge/release-v1.16.0-brightgreen)
+[![Build](https://github.com/RavinduNethsara248/Fluxora/actions/workflows/build.yml/badge.svg)](https://github.com/RavinduNethsara248/Fluxora/actions/workflows/build.yml) ![Platform](https://img.shields.io/badge/platform-macOS-blue) ![Swift](https://img.shields.io/badge/Swift-6.0-orange) ![SwiftUI](https://img.shields.io/badge/UI-SwiftUI-blue) ![License](https://img.shields.io/badge/license-MIT-green) ![Release](https://img.shields.io/badge/release-v1.16.1-brightgreen)
 
 [Features](#features) · [Installation](#installation) · [Building from Source](#building-from-source) · [Tech Stack](#tech-stack) · [Architecture](#architecture) · [Roadmap](#roadmap) · [Contributing](#contributing) · [License](#license)
 
@@ -30,11 +30,25 @@ Fast, clean, and familiar downloads — no Electron, no account, no compromises.
 ## Installation
 
 1. Go to the [Releases](https://github.com/RavinduNethsara248/Fluxora/releases) page.
-2. Download the latest Fluxora release (v1.16.0) for macOS.
+2. Download the latest Fluxora release (v1.16.1) for macOS.
 3. Open the downloaded archive/app and move **Fluxora.app** to your **Applications** folder.
 4. Launch Fluxora from Applications or Spotlight. If macOS asks for confirmation on first launch, right-click the app and choose **Open**.
 
-> Requirements: macOS 13 Ventura or later (recommended).
+> Requirements: macOS 14 Sonoma or later, Swift 6.0 toolchain for building from source.
+
+### External Dependencies
+
+Some Fluxora features rely on external command-line tools that are **not bundled** with the app. Install them separately (for example with [Homebrew](https://brew.sh)):
+
+- **yt-dlp** - media/site extraction for supported video and audio downloads
+- **ffmpeg** - media conversion and merging downloaded streams
+- **aria2** (`aria2c`) - accelerated and torrent downloads
+
+```bash
+brew install yt-dlp ffmpeg aria2
+```
+
+Core HTTP downloads work without these tools; features that need a missing tool will be unavailable until it is installed and available on your `PATH`.
 
 ## Building from Source
 
@@ -65,15 +79,15 @@ Fluxora is a modular Swift Package. The package root is the `Fluxora/` subfolder
 Fluxora/                  Swift package root (Package.swift)
   Sources/
     FluxoraApp/           SwiftUI app entry point and views
-    Core/                 Shared core models and utilities
-    Engine/               Download engine
-    Store/                Persistence and download store
-    Bridge/               Bridging / integration layer
-    CLI/                  Command-line interface
-    Discover/             Discovery features
-    Media/                Media handling
-    Organize/             File organization
-    Torrent/              Torrent support
+    FluxoraCore/                 Shared core models and utilities
+    FluxoraEngine/               Download engine
+    FluxoraStore/                Persistence and download store
+    FluxoraBridge/               Bridging / integration layer
+    FluxoraCLI/                  Command-line interface
+    FluxoraDiscover/             Discovery features
+    FluxoraMedia/                Media handling
+    FluxoraOrganize/             File organization
+    FluxoraTorrent/              Torrent support
     HTTPFixture/          HTTP test fixtures
     HTTPFixtureSupport/   Fixture support code
   Tests/                  Unit tests
