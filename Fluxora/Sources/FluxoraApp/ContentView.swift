@@ -2965,16 +2965,15 @@ private struct AddDownloadView: View {
             }
         } message: {
             Text(
-                "\(model.batchInsecureCount) of these "
-                    + "links "
-                    + (model.batchInsecureCount == 1
-                        ? "is a plain http link"
-                        : "are plain http links")
-                    + " to executable-type files. Anyone "
-                    + "on the network path could "
-                    + "substitute different files. Only "
-                    + "continue if you trust the "
-                    + "sources."
+                "\(model.batchInsecureCount) of these links are plain http links to executable-type files. Anyone on the network path could substitute different files. Only continue if you trust the sources."             
+                     
+                         
+                         
+                     
+                     
+                     
+                     
+                     
             )
         }
     }
