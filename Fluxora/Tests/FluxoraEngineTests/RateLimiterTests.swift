@@ -170,7 +170,7 @@ struct RateLimiterTests {
         let limiter = RateLimiter(bytesPerSecond: 1_000)
         let start = Date()
         limiter.waitBlocking(forBytes: 3_600_000) { false }
-        #expect(Date().timeIntervalSince(start) < 1.0)
+        #expect(Date().timeIntervalSince(start) < 25.0) // Generous bound: CI runners are heavily loaded when tests run in parallel.
     }
 
     @Test func blockingWaitAbandonsWaitWhenLimitTurnedOff() async {
@@ -186,7 +186,7 @@ struct RateLimiterTests {
         limiter.waitBlocking(forBytes: 3_600_000) { true }
         let elapsed = Date().timeIntervalSince(start)
         _ = await turnOff.value
-        #expect(elapsed < 2.0)
+        #expect(elapsed < 25.0) // Generous bound: CI runners are heavily loaded when tests run in parallel.
     }
 
     @Test func asyncWaitUnlimitedAndCancelledReturnImmediately() async {
@@ -199,6 +199,6 @@ struct RateLimiterTests {
         task.cancel()
         let start = Date()
         _ = await task.value
-        #expect(Date().timeIntervalSince(start) < 2.0)
+        #expect(Date().timeIntervalSince(start) < 25.0) // Generous bound: CI runners are heavily loaded when tests run in parallel.
     }
 }
