@@ -2395,7 +2395,20 @@ final class AppModel: ObservableObject {
         startBandwidthScheduleTimer()
         checkToolVersions()
         if let queue, !databaseReadOnly {
+            // BUG-06: surface queue storage failures instead
+            // of a silently stalled queue.
             Task { [weak self] in
+                await queue.setEventHandler { event in
+                    guard case .storageError(let reason) = event
+                    else { return }
+                    Task { @MainActor [weak self] in
+                        self?.presentAlert(
+                            "Download queue storage error: "
+                                + "\(reason). Queued downloads "
+                                + "will retry automatically."
+                        )
+                    }
+                }
                 do {
                     // Crash-interrupted downloads requeue; user-paused
                     // ones stay paused (Phase 6 semantics).

@@ -26,6 +26,11 @@ public enum QueueEvent: Sendable {
     /// Transient failure; automatic retry scheduled. `attempt`
     /// is the 1-based retry number about to be waited for.
     case retryScheduled(UUID, attempt: Int, at: Date)
+    /// BUG-06: the store could not be read while scheduling.
+    /// Queued work is NOT idle and not abandoned: the scheduler
+    /// retries with bounded backoff. Emitted once per failure
+    /// streak; associated value describes the storage error.
+    case storageError(String)
 }
 
 /// Persistent download queue + scheduler (Phase 6).
@@ -86,7 +91,9 @@ public actor DownloadQueue {
     /// Retry delay cap.
     public nonisolated let maxRetryDelay: TimeInterval
 
-    private let eventHandler: (@Sendable (QueueEvent) -> Void)?
+    private var eventHandler: (@Sendable (QueueEvent) -> Void)?
+    /// BUG-06: consecutive schedule() store-read failures.
+    private var storageFailureStreak = 0
 
     private struct ActiveDownload {
         let handle: DownloadHandle
@@ -149,6 +156,15 @@ public actor DownloadQueue {
     }
 
     private var store: DownloadStore { engine.store }
+
+    /// Installs/replaces the event handler (BUG-06: lets the
+    /// app wire storage-error alerts after model init, when a
+    /// weak self capture becomes possible).
+    public func setEventHandler(
+        _ handler: (@Sendable (QueueEvent) -> Void)?
+    ) {
+        eventHandler = handler
+    }
 
     // MARK: Enqueue
 
@@ -334,7 +350,9 @@ public actor DownloadQueue {
     private var isIdle: Bool {
         guard active.isEmpty else { return false }
         guard running else { return true }
-        let queued = (try? store.queuedDownloads()) ?? []
+        // BUG-06: a failed store read is not an empty queue.
+        guard let queued = try? store.queuedDownloads()
+        else { return false }
         return queued.isEmpty
     }
 
@@ -557,8 +575,21 @@ public actor DownloadQueue {
         let queued: [DownloadRecord]
         do {
             queued = try store.queuedDownloads()
+            storageFailureStreak = 0
         } catch {
-            notifyWaitersIfIdle()
+            // BUG-06: surface once per streak and retry with
+            // bounded backoff instead of silently stalling.
+            storageFailureStreak += 1
+            if storageFailureStreak == 1 {
+                emit(.storageError(
+                    "could not read the download queue: \(error)"
+                ))
+            }
+            let delay = min(
+                30.0,
+                pow(2.0, Double(min(storageFailureStreak, 5)) - 1)
+            )
+            armTimer(at: Date().addingTimeInterval(delay))
             return
         }
         let now = Date()
