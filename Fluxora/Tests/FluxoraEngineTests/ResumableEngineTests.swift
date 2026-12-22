@@ -536,9 +536,11 @@ struct ResumableEngineTests {
         #expect(try env.store.segments(downloadID: id).isEmpty)
     }
 
-    @Test func pauseSequentialUnsupportedCancels() async throws {
-        // Unknown-length = sequential = not resumable. Pausing it
-        // cancels and says so, instead of pretending to pause.
+    @Test func pauseSequentialUnsupportedPauses() async throws {
+        // Unknown-length = sequential = not resumable from
+        // progress. BUG-03: pausing discards the partial
+        // but leaves the record paused (Resume restarts),
+        // instead of cancelling it terminally.
         let total: Int64 = 16_777_216
         let fixture = FixtureDescriptor(seed: 42, version: 1, size: total)
         let server = try HTTPFixtureServer(scenarios: [
@@ -571,8 +573,18 @@ struct ResumableEngineTests {
                 return
             }
         }
-        #expect(try env.store.download(id: id)?.state == .cancelled)
+        let paused = try env.store.download(id: id)
+        #expect(paused?.state == .paused)
+        #expect(paused?.errorDescription?
+            .contains("Resume restarts") == true)
         try expectDirectoryEmpty(env.destination)
+        // Resume restarts fresh under the same record.
+        let result = try await withTimeout(seconds: 30) {
+            try await env.engine.resume(id: id)
+        }
+        #expect(result.sha256Hex == fixture.sha256())
+        #expect(try env.store.download(id: id)?.state
+            == .completed)
     }
 
     @Test func rangeIgnoredSequentialFallbackRecorded() async throws {

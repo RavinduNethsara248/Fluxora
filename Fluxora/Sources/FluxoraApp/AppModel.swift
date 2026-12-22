@@ -269,6 +269,7 @@ final class AppModel: ObservableObject {
             || sheetTransitionTask != nil
             || showingClearCompletedConfirm
             || showingClipboardInsecureConfirm
+            || showingNonResumablePauseConfirm
             || modalPanelOpen
     }
 
@@ -1480,7 +1481,22 @@ final class AppModel: ObservableObject {
     /// flag wedged the gate (pump blocked forever).
     private enum PendingConfirm {
         case clearCompleted, clipboardInsecure
+        case nonResumablePause
     }
+
+    /// BUG-03: pausing a sequential download discards
+    /// its downloaded portion; confirm first.
+    @Published var showingNonResumablePauseConfirm = false {
+        didSet {
+            if !showingNonResumablePauseConfirm {
+                pumpSheetQueue()
+            }
+        }
+    }
+    /// Download awaiting pause confirmation; nil means
+    /// Pause All was requested.
+    private var pendingNonResumablePauseID: UUID?
+    private var pendingNonResumablePauseAll = false
     private var pendingConfirm: PendingConfirm?
     /// True while a modal AppKit panel (export save
     /// panel) is up: counts as a sheet for the gate
@@ -1509,6 +1525,8 @@ final class AppModel: ObservableObject {
             showingClearCompletedConfirm = true
         case .clipboardInsecure:
             showingClipboardInsecureConfirm = true
+        case .nonResumablePause:
+            showingNonResumablePauseConfirm = true
         }
     }
 
@@ -3043,6 +3061,7 @@ final class AppModel: ObservableObject {
             || showingSchemeConfirm
             || showingClearCompletedConfirm
             || showingClipboardInsecureConfirm
+            || showingNonResumablePauseConfirm
             || modalPanelOpen
             || showingBatchInsecureConfirm
             || showingDiscoverConfirm
@@ -5019,7 +5038,57 @@ final class AppModel: ObservableObject {
     private var rowActionGeneration: [UUID: Int] = [:]
 
     func pause(id: UUID) {
-        perform(id: id) { try await $0.pause(id: id) }
+        guard let queue, !databaseReadOnly else {
+            perform(id: id) { try await $0.pause(id: id) }
+            return
+        }
+        Task { [weak self] in
+            let discards = await queue
+                .pauseWouldDiscardProgress(id: id)
+            guard let self else { return }
+            if discards {
+                requestNonResumablePause(id: id, all: false)
+            } else {
+                perform(id: id) {
+                    try await $0.pause(id: id)
+                }
+            }
+        }
+    }
+
+    /// BUG-03: present the discard confirmation once.
+    /// Menu-bar Pause All can arrive with the main
+    /// window closed, so open it first — the dialog
+    /// lives on ContentView and an unseen flag would
+    /// wedge the presentation gate. Duplicate clicks
+    /// while showing/pending are dropped.
+    private func requestNonResumablePause(
+        id: UUID?, all: Bool
+    ) {
+        guard !showingNonResumablePauseConfirm,
+              pendingConfirm != .nonResumablePause
+        else { return }
+        pendingNonResumablePauseID = id
+        pendingNonResumablePauseAll = all
+        openMainWindow()
+        requestConfirm(.nonResumablePause)
+    }
+
+    /// BUG-03: user kept downloading; clear pending.
+    func cancelNonResumablePause() {
+        pendingNonResumablePauseID = nil
+        pendingNonResumablePauseAll = false
+    }
+
+    /// BUG-03: user confirmed discarding progress.
+    func confirmNonResumablePause() {
+        if pendingNonResumablePauseAll {
+            pendingNonResumablePauseAll = false
+            perform(id: nil) { try await $0.pauseAll() }
+        } else if let id = pendingNonResumablePauseID {
+            pendingNonResumablePauseID = nil
+            perform(id: id) { try await $0.pause(id: id) }
+        }
     }
 
     func resume(id: UUID) {
@@ -5066,7 +5135,22 @@ final class AppModel: ObservableObject {
     /// for the honest scope (media/torrent have no
     /// pause primitive; never pause-by-cancel).
     func pauseAll() {
-        perform(id: nil) { try await $0.pauseAll() }
+        guard let queue, !databaseReadOnly else {
+            perform(id: nil) { try await $0.pauseAll() }
+            return
+        }
+        Task { [weak self] in
+            let discards = await queue
+                .pauseAllWouldDiscardProgress()
+            guard let self else { return }
+            if discards {
+                requestNonResumablePause(id: nil, all: true)
+            } else {
+                perform(id: nil) {
+                    try await $0.pauseAll()
+                }
+            }
+        }
     }
 
     func resumeAll() {

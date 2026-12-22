@@ -822,10 +822,12 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
 /// bytes from two representations are never combined.
 ///
 /// Downloads that cannot segment (unknown size, ranges not
-/// advertised, HEAD unsupported) run through the Phase 3
-/// sequential engine and are still recorded (history), but they
-/// cannot pause: pausing one cancels it and throws
-/// `.pauseUnsupported`. A single-segment plan (small file or
+/// advertised, weak/no ETag, HEAD unsupported) run through
+/// the Phase 3 sequential engine and are still recorded
+/// (history), but they cannot resume from progress:
+/// pausing one discards the partial, leaves the record
+/// `paused`, and throws `.pauseUnsupported` (BUG-03);
+/// Resume restarts from the beginning. A single-segment plan (small file or
 /// `--segments 1`) *is* resumable when size and ranges are known.
 ///
 /// Terminal transient failures (network, truncation, HTTP
@@ -1799,8 +1801,10 @@ public struct ResumableDownloadEngine: Sendable {
 
     // MARK: Sequential recorded fallback
 
-    /// Sequential download with history recording. Not resumable:
-    /// pause cancels it and throws `.pauseUnsupported`.
+    /// Sequential download with history recording. Not
+    /// resumable from progress: pause discards the
+    /// partial, persists `.paused`, and throws
+    /// `.pauseUnsupported` (BUG-03).
     /// `prefetchedMetadata` (Phase 20) is metadata probed moments
     /// earlier in this same call, reused instead of a second
     /// HEAD; nil when the caller has none or knows it is stale.
@@ -1818,6 +1822,9 @@ public struct ResumableDownloadEngine: Sendable {
         record.errorDescription = nil
         // Phase 22 (M13): record + cleared plan atomically.
         try store.saveRecordAndPlan(record, segments: [])
+        // BUG-03: expose pause capability to the queue/UI
+        // so the user can be warned before discarding.
+        handle.markNonResumable()
 
         let directory = URL(
             fileURLWithPath: record.destinationDirectory, isDirectory: true
@@ -1863,15 +1870,21 @@ public struct ResumableDownloadEngine: Sendable {
             )
         } catch let error as DownloadError {
             if handle.isPaused, !handle.isCancelled {
-                record.state = .cancelled
+                // BUG-03: paused, not cancelled — Resume
+                // restarts from the beginning under the
+                // same record (checksum preserved).
+                record.state = .paused
                 record.errorDescription =
-                    "pause unsupported for non-resumable download "
-                    + "(unknown size or ranges unavailable); cancelled"
+                    "this server does not support safe resume; "
+                    + "the downloaded portion was discarded. "
+                    + "Resume restarts from the beginning."
                 try? store.updateDownload(record)
                 throw DownloadError.pauseUnsupported(
-                    "this download cannot resume (unknown size or "
-                        + "server does not accept ranges), so pausing "
-                        + "cancelled it"
+                    "this download cannot resume from progress "
+                        + "(unknown size, ranges unavailable, or "
+                        + "weak validator); the downloaded portion "
+                        + "was discarded and Resume restarts from "
+                        + "the beginning"
                 )
             }
             if error == .cancelled || handle.isCancelled {

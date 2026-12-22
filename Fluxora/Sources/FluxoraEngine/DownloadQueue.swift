@@ -402,6 +402,22 @@ public actor DownloadQueue {
         }
     }
 
+    /// BUG-03: whether pausing this download now would
+    /// discard downloaded bytes. True only for an active
+    /// sequential (non-resumable) transfer; queued and
+    /// segmented downloads pause safely.
+    public func pauseWouldDiscardProgress(id: UUID) -> Bool {
+        active[id]?.handle.isNonResumable ?? false
+    }
+
+    /// BUG-03: whether any active download would discard
+    /// progress on Pause All.
+    public func pauseAllWouldDiscardProgress() -> Bool {
+        active.values.contains {
+            $0.handle.isNonResumable
+        }
+    }
+
     /// Requeues a paused download (resetting its retry budget —
     /// a manual resume is a fresh decision) or nudges a queued
     /// one eligible immediately, clearing any retry backoff. A
@@ -736,13 +752,14 @@ public actor DownloadQueue {
                     current.errorDescription = nil
                     try? store.updateDownload(current)
                 } else {
-                    // Sequential fallback could not pause;
-                    // the engine cancelled it. That is a
-                    // failure to report, not a pause. It
-                    // is still a user action, so no
-                    // automatic retry and no mirror.
-                    mirrorURLs[id] = nil
-                    emit(.failed(id, error.description))
+                    // BUG-03: sequential fallback could
+                    // not resume from progress; the
+                    // engine left the record paused.
+                    // Report a pause (errorDescription on
+                    // the record explains the restart),
+                    // never auto-retry, keep any mirror
+                    // pending for manual resume.
+                    emit(.paused(id))
                 }
             } else if (wasUserPaused || error == .paused)
                 && record?.state != .failed
