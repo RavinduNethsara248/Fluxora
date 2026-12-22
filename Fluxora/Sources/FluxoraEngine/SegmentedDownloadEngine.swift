@@ -651,12 +651,14 @@ final class SegmentTransferDelegate: NSObject, URLSessionDataDelegate, @unchecke
         }
         finished = true
 
+        var flushFailed = false
         if let fileHandle {
             // Phase 22 (M14): synchronize() failure at attempt
             // end is fatal, not swallowed.
             do {
                 try fileHandle.synchronize()
             } catch let syncError {
+                flushFailed = true
                 if failure == nil {
                     failure = .download(
                         DownloadError.writeFailure(
@@ -674,7 +676,8 @@ final class SegmentTransferDelegate: NSObject, URLSessionDataDelegate, @unchecke
         }
 
         let failure = self.failure
-        let received = bytesReceived
+        // BUG-05: unflushed bytes are not durable progress.
+        let received = flushFailed ? 0 : bytesReceived
         let stoppedAtSplit = self.stoppedAtSplit
         let retryAfter = self.retryAfter
         lock.unlock()
@@ -1338,7 +1341,11 @@ public struct SegmentedDownloadEngine: Sendable {
                     effectiveEnd,
                     cursor + attemptError.receivedThisAttempt
                 )
-                if cursor >= coordinator.effectiveEnd(partID: item.partID) {
+                // BUG-05: see resumable engine — only benign
+                // transport endings complete a fully-received part.
+                if cursor >= coordinator.effectiveEnd(partID: item.partID),
+                   case .download(let error) = attemptError.failure,
+                   partCompletionIsBenign(error) {
                     return
                 }
                 if handle.isCancelled {
