@@ -663,6 +663,180 @@ struct QueueTests {
         #expect(server.journal.requests(for: "/held") == 0)
     }
 
+    /// Seeds a record with real recorded progress: segment 0
+    /// has 100_000 of 262_144 bytes, segment 1 is complete, and
+    /// the partial file holds the correct bytes at both offsets.
+    private func seedPartialProgress(
+        env: Environment,
+        url: URL,
+        fixture: FixtureDescriptor,
+        scenario: FixtureScenario,
+        state: StoredDownloadState,
+        expectedSHA256: String
+    ) throws -> UUID {
+        let id = UUID()
+        let filename = "seeded"
+        let partialURL = env.destination.appendingPathComponent(
+            ".\(filename).fluxora-partial-"
+                + id.uuidString.lowercased()
+        )
+        _ = FileManager.default.createFile(
+            atPath: partialURL.path, contents: nil
+        )
+        let handle = try FileHandle(forWritingTo: partialURL)
+        try handle.truncate(atOffset: UInt64(fixture.size))
+        try handle.seek(toOffset: 0)
+        try handle.write(
+            contentsOf: fixture.chunk(offset: 0, count: 100_000)
+        )
+        try handle.seek(toOffset: 262_144)
+        try handle.write(
+            contentsOf: fixture.chunk(
+                offset: 262_144, count: 262_144
+            )
+        )
+        try handle.synchronize()
+        try handle.close()
+        let record = DownloadRecord(
+            id: id,
+            url: url.absoluteString,
+            filename: filename,
+            destinationDirectory: env.destination.path,
+            partialPath: partialURL.path,
+            totalBytes: fixture.size,
+            etag: scenario.effectiveETag(for: fixture),
+            state: state,
+            segmentsUsed: 2,
+            expectedSHA256: expectedSHA256
+        )
+        try env.store.saveRecordAndPlan(record, segments: [
+            SegmentRecord(
+                downloadID: id, index: 0,
+                start: 0, end: 262_144,
+                completedBytes: 100_000, state: .pending
+            ),
+            SegmentRecord(
+                downloadID: id, index: 1,
+                start: 262_144, end: 524_288,
+                completedBytes: 262_144, state: .completed
+            ),
+        ])
+        return id
+    }
+
+    // BUG-01 regression: queue resume must reuse recorded
+    // progress, requesting only the missing sub-range.
+    @Test func queueResumeReusesRecordedProgress() async throws {
+        let fixture = FixtureDescriptor(
+            seed: 42, version: 1, size: 524_288
+        )
+        let scenario = FixtureScenario(
+            path: "/seeded", fixture: fixture
+        )
+        let server = try HTTPFixtureServer(scenarios: [scenario])
+        defer { server.stop() }
+        let env = try makeEnvironment()
+        defer { env.cleanup() }
+        let id = try seedPartialProgress(
+            env: env,
+            url: server.url(forPath: "/seeded"),
+            fixture: fixture,
+            scenario: scenario,
+            state: .paused,
+            expectedSHA256: fixture.sha256()
+        )
+        let queue = env.makeQueue(maxConcurrent: 1)
+        await queue.start()
+        try await queue.resume(id: id)
+        try await withTimeout(seconds: 30) {
+            await queue.waitUntilIdle()
+        }
+        #expect(state(env, id) == .completed)
+        #expect(try env.store.download(id: id)?.sha256Hex
+            == fixture.sha256())
+        let getRanges = server.journal.all
+            .filter { $0.method == "GET" }
+            .map { $0.range ?? "-" }
+        #expect(getRanges == ["bytes=100000-262143"])
+    }
+
+    // BUG-01 regression, crash path: recoverAndRequeue must
+    // also reuse recorded progress.
+    @Test func recoveryReusesRecordedProgress() async throws {
+        let fixture = FixtureDescriptor(
+            seed: 42, version: 1, size: 524_288
+        )
+        let scenario = FixtureScenario(
+            path: "/seeded", fixture: fixture
+        )
+        let server = try HTTPFixtureServer(scenarios: [scenario])
+        defer { server.stop() }
+        let env = try makeEnvironment()
+        defer { env.cleanup() }
+        let id = try seedPartialProgress(
+            env: env,
+            url: server.url(forPath: "/seeded"),
+            fixture: fixture,
+            scenario: scenario,
+            state: .downloading,
+            expectedSHA256: fixture.sha256()
+        )
+        let queue = env.makeQueue(maxConcurrent: 1)
+        let recovered = try await queue.recoverAndRequeue()
+        #expect(recovered.map(\.id) == [id])
+        await queue.start()
+        try await withTimeout(seconds: 30) {
+            await queue.waitUntilIdle()
+        }
+        #expect(state(env, id) == .completed)
+        #expect(try env.store.download(id: id)?.sha256Hex
+            == fixture.sha256())
+        let getRanges = server.journal.all
+            .filter { $0.method == "GET" }
+            .map { $0.range ?? "-" }
+        #expect(getRanges == ["bytes=100000-262143"])
+    }
+
+    // BUG-01 guard rail: a changed representation must still
+    // restart clean instead of reusing stale recorded bytes.
+    @Test func queueResumeChangedETagRestartsClean() async throws {
+        let fixtureV1 = FixtureDescriptor(
+            seed: 42, version: 1, size: 524_288
+        )
+        let fixtureV2 = FixtureDescriptor(
+            seed: 42, version: 2, size: 524_288
+        )
+        let scenario = FixtureScenario(
+            path: "/seeded", fixture: fixtureV1,
+            behavior: .versionSwitch(afterRequests: 0)
+        )
+        let server = try HTTPFixtureServer(scenarios: [scenario])
+        defer { server.stop() }
+        let env = try makeEnvironment()
+        defer { env.cleanup() }
+        let id = try seedPartialProgress(
+            env: env,
+            url: server.url(forPath: "/seeded"),
+            fixture: fixtureV1,
+            scenario: scenario,
+            state: .paused,
+            expectedSHA256: fixtureV2.sha256()
+        )
+        let queue = env.makeQueue(maxConcurrent: 1)
+        await queue.start()
+        try await queue.resume(id: id)
+        try await withTimeout(seconds: 30) {
+            await queue.waitUntilIdle()
+        }
+        #expect(state(env, id) == .completed)
+        #expect(try env.store.download(id: id)?.sha256Hex
+            == fixtureV2.sha256())
+        let getRanges = server.journal.all
+            .filter { $0.method == "GET" }
+            .map { $0.range ?? "-" }
+        #expect(getRanges.contains("bytes=0-262143"))
+    }
+
     @Test func enqueueValidationAndIdleWhenNotRunning() async throws {
         let env = try makeEnvironment()
         defer { env.cleanup() }

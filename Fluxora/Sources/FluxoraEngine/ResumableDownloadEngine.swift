@@ -1091,7 +1091,13 @@ public struct ResumableDownloadEngine: Sendable {
             // Nothing recorded to resume from (queued before plan,
             // sequential history, missing partial metadata):
             // start fresh under the same record.
-            guard record.state == .paused,
+            // BUG-01: the queue requeues paused work as
+            // `.queued` before the scheduler calls resume, so
+            // restoration must accept both states; requiring
+            // `.paused` here discarded valid recorded progress
+            // on every queue resume, auto-retry and recovery.
+            guard record.state == .paused
+                    || record.state == .queued,
                   let totalBytes = record.totalBytes, totalBytes > 0,
                   let partialPath = record.partialPath,
                   !segments.isEmpty
