@@ -3436,7 +3436,8 @@ final class AppModel: ObservableObject {
         segments: Int?,
         scheduledStartAt: Date? = nil,
         mirrorURLString: String? = nil,
-        categorize: Bool? = nil
+        categorize: Bool? = nil,
+        expectedSHA256: String? = nil
     ) -> Bool {
         func fail(_ message: String) -> Bool {
             if showingAddSheet {
@@ -3449,7 +3450,12 @@ final class AppModel: ObservableObject {
         let trimmedInput = urlString.trimmingCharacters(
             in: .whitespacesAndNewlines
         )
-        if MagnetLinkParser.looksLikeMagnetLink(trimmedInput) {
+        // BUG-02: a checksummed request (manual Retry of a
+        // stored record) was by construction a regular
+        // download; never divert it to the media/torrent
+        // sheets, which have no checksum verification.
+        if expectedSHA256 == nil,
+           MagnetLinkParser.looksLikeMagnetLink(trimmedInput) {
             do {
                 _ = try MagnetLinkParser.parse(trimmedInput)
             } catch {
@@ -3470,7 +3476,8 @@ final class AppModel: ObservableObject {
         } catch {
             return fail("\(error)")
         }
-        if TorrentFileLinkDetector.isTorrentFileLink(url) {
+        if expectedSHA256 == nil,
+           TorrentFileLinkDetector.isTorrentFileLink(url) {
             openTorrentSheet(
                 prefill: url.absoluteString,
                 destination: destinationDirectory
@@ -3478,7 +3485,8 @@ final class AppModel: ObservableObject {
             showingAddSheet = false
             return true
         }
-        if MediaLinkDetector.isMediaPage(url) {
+        if expectedSHA256 == nil,
+           MediaLinkDetector.isMediaPage(url) {
             openMediaSheet(
                 prefillURL: url.absoluteString,
                 destination: destinationDirectory
@@ -3535,6 +3543,7 @@ final class AppModel: ObservableObject {
                     url: url,
                     toDirectory: effectiveDestination,
                     segments: segments,
+                    expectedSHA256: expectedSHA256,
                     priority: priority,
                     scheduledStartAt: scheduledStartAt,
                     mirrorURL: mirrorURL
