@@ -30,6 +30,7 @@ final class QueueEventCollector: @unchecked Sendable {
     private var maxActiveStorage = 0
     private var retryCountStorage = 0
     private var failedStorage: [String] = []
+    private var storageErrorStorage: [String] = []
 
     func record(_ event: QueueEvent) {
         lock.lock()
@@ -50,6 +51,8 @@ final class QueueEventCollector: @unchecked Sendable {
         case .retryScheduled(let id, _, _):
             retryCountStorage += 1
             activeIDs.remove(id)
+        case .storageError(let reason):
+            storageErrorStorage.append(reason)
         case .queued, .progress:
             break
         }
@@ -77,6 +80,12 @@ final class QueueEventCollector: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return retryCountStorage
+    }
+
+    var storageErrors: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storageErrorStorage
     }
 
     var failures: [String] {
@@ -353,6 +362,46 @@ struct QueueTests {
         #expect(state(env, id) == .completed)
         #expect(try env.store.download(id: id)?.sha256Hex
             == fixture.sha256())
+    }
+
+    // BUG-06 regression: a store read failure is not an empty
+    // queue — waitUntilIdle must not return, a storageError
+    // event fires once, and stop() still releases waiters.
+    @Test func storageFailureIsNotIdle() async throws {
+        let fixture = FixtureDescriptor(seed: 42, version: 1, size: 32_768)
+        let server = try HTTPFixtureServer(scenarios: [
+            FixtureScenario(path: "/later", fixture: fixture),
+        ])
+        defer { server.stop() }
+        let env = try makeEnvironment()
+        defer { env.cleanup() }
+        let collector = QueueEventCollector()
+        let queue = env.makeQueue(
+            maxConcurrent: 1, collector: collector
+        )
+        _ = try await queue.enqueue(
+            url: server.url(forPath: "/later"),
+            toDirectory: env.destination,
+            segments: 1,
+            scheduledStartAt: Date().addingTimeInterval(3600)
+        )
+        await queue.start()
+        // Fault injection: every store read now throws.
+        env.store.close()
+        await queue.start()
+        let done = DoneBox()
+        let waiter = Task {
+            await queue.waitUntilIdle()
+            done.markDone()
+        }
+        try await Task.sleep(nanoseconds: 400_000_000)
+        #expect(!done.isDone)
+        #expect(collector.storageErrors.count == 1)
+        await queue.stop()
+        try await withTimeout(seconds: 10) {
+            await waiter.value
+        }
+        #expect(done.isDone)
     }
 
     @Test func transientFailureRetriesAndCompletes() async throws {

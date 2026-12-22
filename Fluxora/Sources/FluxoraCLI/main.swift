@@ -1016,6 +1016,7 @@ final class QueueRunSummary: @unchecked Sendable {
         case .paused: paused += 1
         case .cancelled: cancelled += 1
         case .retryScheduled: retries += 1
+        case .storageError: failed += 1
         case .queued, .started, .progress: break
         }
     }
@@ -1108,6 +1109,9 @@ func runQueueRun(arguments: [String]) -> Int32 {
                 print("[\(shortQueueID(id))] paused")
             case .cancelled(let id):
                 print("[\(shortQueueID(id))] cancelled")
+            case .storageError(let reason):
+                print("queue storage error: \(reason); "
+                    + "retrying with backoff")
             case .retryScheduled(let id, let attempt, let at):
                 let formatter = DateFormatter()
                 formatter.dateFormat = "HH:mm:ss"
