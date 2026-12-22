@@ -416,7 +416,11 @@ func printProgress(_ update: DownloadProgressUpdate) {
 /// URL and the remaining arguments. Nil database = usage error.
 func extractDatabase(
     _ arguments: [String]
-) -> (database: URL, rest: [String])? {
+) -> (
+    database: URL,
+    directoryPolicy: DatabaseDirectoryPolicy,
+    rest: [String]
+)? {
     var rest: [String] = []
     var databasePath: String?
     var index = 0
@@ -437,13 +441,23 @@ func extractDatabase(
     } else {
         database = DownloadStore.defaultURL()
     }
-    return (database, rest)
+    // BUG-04: a user-chosen --db directory is not
+    // Fluxora-owned; never chmod it if it pre-exists.
+    return (
+        database,
+        databasePath == nil ? .dedicated : .preserveExisting,
+        rest
+    )
 }
 
-func makeEngine(database: URL) -> ResumableDownloadEngine? {
+func makeEngine(
+    database: URL,
+    directoryPolicy: DatabaseDirectoryPolicy
+) -> ResumableDownloadEngine? {
     do {
         return try ResumableDownloadEngine(
             databaseURL: database,
+            directoryPolicy: directoryPolicy,
             probeCache: ProbeCache()
         )
     } catch {
@@ -472,8 +486,14 @@ final class HeldDatabaseLock: @unchecked Sendable {
 /// Returns false (after printing why) when another
 /// Fluxora process — the app, or another CLI mutating
 /// command — already owns this database.
-func acquireDatabaseOwnership(database: URL) -> Bool {
-    let lock = DatabaseLock(databaseURL: database)
+func acquireDatabaseOwnership(
+    database: URL,
+    directoryPolicy: DatabaseDirectoryPolicy
+) -> Bool {
+    let lock = DatabaseLock(
+        databaseURL: database,
+        directoryPolicy: directoryPolicy
+    )
     // Throws only on filesystem failure; treat that the
     // same as held: a mutating command must not proceed
     // without proven ownership.
@@ -497,8 +517,14 @@ func acquireDatabaseOwnership(database: URL) -> Bool {
 /// recovery is the owner's job; a reader flipping
 /// `downloading` rows to `paused` under a live owner
 /// was the bug).
-func acquireDatabaseForReading(database: URL) {
-    let lock = DatabaseLock(databaseURL: database)
+func acquireDatabaseForReading(
+    database: URL,
+    directoryPolicy: DatabaseDirectoryPolicy
+) {
+    let lock = DatabaseLock(
+        databaseURL: database,
+        directoryPolicy: directoryPolicy
+    )
     if (try? lock.tryAcquire()) == true {
         HeldDatabaseLock.shared.hold(lock)
     }
@@ -580,7 +606,8 @@ func runTransfer(
 func runDownload(arguments: [String]) -> Int32 {
     let usage = "usage: FluxoraCLI download <url> [--to <directory>] "
         + "[--sha256 <hex>] [--segments <n>] [--db <path>]"
-    guard let (database, args) = extractDatabase(arguments) else {
+    guard let (database, directoryPolicy, args) =
+        extractDatabase(arguments) else {
         print(usage)
         return CLIExit.usageError
     }
@@ -649,9 +676,15 @@ func runDownload(arguments: [String]) -> Int32 {
             .appendingPathComponent("Downloads", isDirectory: true)
     }
 
-    guard acquireDatabaseOwnership(database: database)
+    guard acquireDatabaseOwnership(
+        database: database,
+        directoryPolicy: directoryPolicy
+    )
     else { return CLIExit.databaseInUse }
-    guard let engine = makeEngine(database: database) else {
+    guard let engine = makeEngine(
+        database: database,
+        directoryPolicy: directoryPolicy
+    ) else {
         return CLIExit.downloadFailed
     }
     let id = UUID()
@@ -682,13 +715,20 @@ func runDownload(arguments: [String]) -> Int32 {
 /// `downloading` by a dead process are recovered by the
 /// next owner, not by listing.
 func runList(arguments: [String]) -> Int32 {
-    guard let (database, args) = extractDatabase(arguments), args.isEmpty
+    guard let (database, directoryPolicy, args) =
+        extractDatabase(arguments), args.isEmpty
     else {
         print("usage: FluxoraCLI list [--db <path>]")
         return CLIExit.usageError
     }
-    acquireDatabaseForReading(database: database)
-    guard let engine = makeEngine(database: database) else {
+    acquireDatabaseForReading(
+        database: database,
+        directoryPolicy: directoryPolicy
+    )
+    guard let engine = makeEngine(
+        database: database,
+        directoryPolicy: directoryPolicy
+    ) else {
         return CLIExit.downloadFailed
     }
     do {
@@ -731,15 +771,22 @@ func runList(arguments: [String]) -> Int32 {
 
 /// Runs `FluxoraCLI resume <id> [--db <path>]`.
 func runResume(arguments: [String]) -> Int32 {
-    guard let (database, args) = extractDatabase(arguments),
+    guard let (database, directoryPolicy, args) =
+        extractDatabase(arguments),
           args.count == 1
     else {
         print("usage: FluxoraCLI resume <id> [--db <path>]")
         return CLIExit.usageError
     }
-    guard acquireDatabaseOwnership(database: database)
+    guard acquireDatabaseOwnership(
+        database: database,
+        directoryPolicy: directoryPolicy
+    )
     else { return CLIExit.databaseInUse }
-    guard let engine = makeEngine(database: database) else {
+    guard let engine = makeEngine(
+        database: database,
+        directoryPolicy: directoryPolicy
+    ) else {
         return CLIExit.downloadFailed
     }
     let record: DownloadRecord
@@ -765,15 +812,22 @@ func runResume(arguments: [String]) -> Int32 {
 /// `FluxoraCLI remove <id> [--db <path>]`.
 func runCancelOrRemove(arguments: [String], remove: Bool) -> Int32 {
     let command = remove ? "remove" : "cancel"
-    guard let (database, args) = extractDatabase(arguments),
+    guard let (database, directoryPolicy, args) =
+        extractDatabase(arguments),
           args.count == 1
     else {
         print("usage: FluxoraCLI \(command) <id> [--db <path>]")
         return CLIExit.usageError
     }
-    guard acquireDatabaseOwnership(database: database)
+    guard acquireDatabaseOwnership(
+        database: database,
+        directoryPolicy: directoryPolicy
+    )
     else { return CLIExit.databaseInUse }
-    guard let engine = makeEngine(database: database) else {
+    guard let engine = makeEngine(
+        database: database,
+        directoryPolicy: directoryPolicy
+    ) else {
         return CLIExit.downloadFailed
     }
     do {
@@ -832,7 +886,8 @@ func runQueueAdd(arguments: [String]) -> Int32 {
         + "[--to <directory>] [--sha256 <hex>] "
         + "[--segments <n>] [--priority <n>] "
         + "[--at <ISO8601|+90s|+5m|+2h>] [--db <path>]"
-    guard let (database, args) = extractDatabase(arguments) else {
+    guard let (database, directoryPolicy, args) =
+        extractDatabase(arguments) else {
         print(usage)
         return CLIExit.usageError
     }
@@ -934,9 +989,15 @@ func runQueueAdd(arguments: [String]) -> Int32 {
         directory = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Downloads", isDirectory: true)
     }
-    guard acquireDatabaseOwnership(database: database)
+    guard acquireDatabaseOwnership(
+        database: database,
+        directoryPolicy: directoryPolicy
+    )
     else { return CLIExit.databaseInUse }
-    guard let engine = makeEngine(database: database) else {
+    guard let engine = makeEngine(
+        database: database,
+        directoryPolicy: directoryPolicy
+    ) else {
         return CLIExit.downloadFailed
     }
 
@@ -1059,7 +1120,8 @@ func shortQueueID(_ id: UUID) -> String {
 /// downloads and exits 75; queued/scheduled work stays queued.
 func runQueueRun(arguments: [String]) -> Int32 {
     let usage = "usage: FluxoraCLI run [--max-concurrent <n>] [--db <path>]"
-    guard let (database, args) = extractDatabase(arguments) else {
+    guard let (database, directoryPolicy, args) =
+        extractDatabase(arguments) else {
         print(usage)
         return CLIExit.usageError
     }
@@ -1081,9 +1143,15 @@ func runQueueRun(arguments: [String]) -> Int32 {
         maxConcurrent = value
         index += 1
     }
-    guard acquireDatabaseOwnership(database: database)
+    guard acquireDatabaseOwnership(
+        database: database,
+        directoryPolicy: directoryPolicy
+    )
     else { return CLIExit.databaseInUse }
-    guard let engine = makeEngine(database: database) else {
+    guard let engine = makeEngine(
+        database: database,
+        directoryPolicy: directoryPolicy
+    ) else {
         return CLIExit.downloadFailed
     }
 
@@ -1172,14 +1240,21 @@ func runQueueRun(arguments: [String]) -> Int32 {
 /// Phase 22 (M4): read-only, no crash recovery (see
 /// runList).
 func runQueueList(arguments: [String]) -> Int32 {
-    guard let (database, args) = extractDatabase(arguments),
+    guard let (database, directoryPolicy, args) =
+        extractDatabase(arguments),
           args.isEmpty
     else {
         print("usage: FluxoraCLI queue [--db <path>]")
         return CLIExit.usageError
     }
-    acquireDatabaseForReading(database: database)
-    guard let engine = makeEngine(database: database) else {
+    acquireDatabaseForReading(
+        database: database,
+        directoryPolicy: directoryPolicy
+    )
+    guard let engine = makeEngine(
+        database: database,
+        directoryPolicy: directoryPolicy
+    ) else {
         return CLIExit.downloadFailed
     }
     do {
