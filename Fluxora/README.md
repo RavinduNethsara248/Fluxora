@@ -171,8 +171,10 @@ sites are contacted by tests.
   resume partials on re-add
 - URLs with embedded credentials are rejected (no
   authenticated-download mechanism yet)
-- Unknown-size downloads that can't use ranges cannot pause
-  (they cancel loudly instead)
+- Downloads that cannot segment (unknown size, ranges
+  unavailable, or a weak/missing ETag) cannot resume from
+  progress: pausing discards the downloaded portion after
+  a warning, and Resume restarts from the beginning
 
 ## License
 

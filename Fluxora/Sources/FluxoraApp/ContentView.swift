@@ -224,6 +224,28 @@ struct ContentView: View {
                     + "exists."
             )
         }
+        // BUG-03: sequential downloads cannot resume
+        // from progress; warn before discarding.
+        .confirmationDialog(
+            "Pause and discard downloaded portion?",
+            isPresented:
+                $model.showingNonResumablePauseConfirm,
+            titleVisibility: .visible
+        ) {
+            Button("Pause Anyway", role: .destructive) {
+                model.confirmNonResumablePause()
+            }
+            Button("Keep Downloading", role: .cancel) {
+                model.cancelNonResumablePause()
+            }
+        } message: {
+            Text(
+                "This server does not support safe resume, "
+                    + "so pausing discards what has "
+                    + "downloaded so far. Resume will "
+                    + "restart from the beginning."
+            )
+        }
         .confirmationDialog(
             "Clear finished downloads?",
             isPresented:
@@ -1512,27 +1534,34 @@ private struct DownloadRowView: View, Equatable {
                     .truncationMode(.middle)
 
                 if let error = record.errorDescription,
-                   record.state == .failed {
+                   record.state == .failed
+                    || record.state == .paused {
                     HStack(
                         alignment: .firstTextBaseline,
                         spacing: Theme.spaceSM
                     ) {
                         Text(DisplayText.error(error))
                             .font(.caption)
-                            .foregroundStyle(Theme.destructive)
+                            .foregroundStyle(
+                                record.state == .failed
+                                    ? Theme.destructive
+                                    : Color.secondary
+                            )
                             .lineLimit(2)
                         Spacer()
-                        Button("Retry") { retry() }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .tint(Theme.primary)
-                            .help("Retry this download")
-                            .accessibilityLabel(
-                                "Retry "
-                                    + DisplayText.clean(
-                                        record.filename
-                                    )
-                            )
+                        if record.state == .failed {
+                            Button("Retry") { retry() }
+                                .buttonStyle(.bordered)
+                                .controlSize(.small)
+                                .tint(Theme.primary)
+                                .help("Retry this download")
+                                .accessibilityLabel(
+                                    "Retry "
+                                        + DisplayText.clean(
+                                            record.filename
+                                        )
+                                )
+                        }
                     }
                 }
             }

@@ -35,8 +35,11 @@ public enum DownloadError: Error, Sendable, Equatable {
     /// recorded progress are kept, and `resume(id:)` continues it.
     case paused
     /// Pause was requested for a download that cannot resume
-    /// (unknown size / no range support, so it ran sequentially).
-    /// The download was cancelled instead; no partial is kept.
+    /// from recorded progress (unknown size / no range
+    /// support / weak validator, so it ran sequentially).
+    /// BUG-03: the record is left `paused`, not cancelled;
+    /// the partial is discarded and Resume restarts from
+    /// the beginning under the same record.
     case pauseUnsupported(String)
     /// No persisted download with this ID (or ID prefix).
     case downloadNotFound(String)
@@ -275,6 +278,10 @@ public final class DownloadHandle: @unchecked Sendable {
     private let lock = NSLock()
     private var cancelledFlag = false
     private var pausedFlag = false
+    /// BUG-03: set by the engine when the transfer is
+    /// running sequentially without recorded progress,
+    /// so pausing discards the downloaded portion.
+    private var nonResumableFlag = false
     private var currentTasks: Set<URLSessionTask> = []
     /// Phase 24: last `Retry-After` (seconds, capped at
     /// `HTTPFailureClassifier.maxRetryAfterDelay`) a
@@ -313,6 +320,24 @@ public final class DownloadHandle: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return pausedFlag && !cancelledFlag
+    }
+
+    /// Whether pausing now would discard downloaded
+    /// bytes (sequential, non-resumable transfer).
+    /// False until the engine knows, and for segmented
+    /// transfers whose progress is recorded.
+    public var isNonResumable: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return nonResumableFlag
+    }
+
+    /// Engine-internal: mark the current transfer as
+    /// sequential/non-resumable (BUG-03 capability).
+    func markNonResumable() {
+        lock.lock()
+        nonResumableFlag = true
+        lock.unlock()
     }
 
     /// Requests a pause: stops active tasks like `cancel()`, but
