@@ -52,32 +52,23 @@ public final class DownloadStore: @unchecked Sendable {
     /// Opens (creating if needed) the database at `url`, creating
     /// parent directories, and migrates the schema to the current
     /// version.
-    public init(url: URL) throws {
+    public init(
+        url: URL,
+        directoryPolicy: DatabaseDirectoryPolicy = .dedicated
+    ) throws {
         self.url = url
         let directory = url.deletingLastPathComponent()
-        do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
-            )
-        } catch {
-            throw StoreError.sqlite(
-                "could not create database directory \(directory.path): \(error.localizedDescription)"
-            )
-        }
-        // Phase 34 (HIGH-S1): tighten the directory to
-        // 0700 through a descriptor BEFORE sqlite opens
-        // anything, so the database/WAL are never
-        // reachable by other users even for the instant
-        // between sqlite creating them (umask default,
-        // typically 0644) and the old post-open chmod.
-        // O_NOFOLLOW on the leaf: a symlinked database
-        // directory is refused rather than chmodding
-        // (setAttributes-by-path followed it) and
-        // storing history in the target. Best-effort
-        // fchmod only: a volume without POSIX
-        // permissions must not block opening the store.
-        try Self.tightenDirectory(directory)
+        // BUG-04 + Phase 34 (HIGH-S1): atomic leaf
+        // creation and policy-conditional tightening
+        // BEFORE sqlite opens anything, so the
+        // database/WAL are never reachable by other
+        // users in the window before post-open chmod;
+        // symlinked leaf refused under both policies.
+        try DatabaseDirectory.prepare(
+            directory,
+            policy: directoryPolicy,
+            strict: true
+        )
         // Phase 34 (HIGH-S1): pre-create the database
         // file itself 0600 (O_EXCL semantics via
         // O_CREAT + fchmod on the pinned descriptor)
@@ -495,32 +486,6 @@ public final class DownloadStore: @unchecked Sendable {
     }
 
     // MARK: File-permission hardening (Phase 34)
-
-    /// 0700 on `directory` via an O_NOFOLLOW
-    /// descriptor. Throws when the leaf is a symlink
-    /// or not a directory (refusing to store history
-    /// through a planted link); the fchmod itself is
-    /// best-effort for volumes without POSIX
-    /// permissions. Parent components may still be
-    /// symlinks (e.g. /tmp -> /private/tmp in tests):
-    /// O_NOFOLLOW applies to the leaf only.
-    private static func tightenDirectory(
-        _ directory: URL
-    ) throws {
-        let descriptor = open(
-            directory.path,
-            O_RDONLY | O_DIRECTORY | O_NOFOLLOW
-        )
-        guard descriptor >= 0 else {
-            throw StoreError.sqlite(
-                "database directory \(directory.path) "
-                    + "is not a real directory: "
-                    + String(cString: strerror(errno))
-            )
-        }
-        _ = fchmod(descriptor, mode_t(0o700))
-        Darwin.close(descriptor)
-    }
 
     /// Creates `url` 0600 if absent and tightens it
     /// to 0600 if present, refusing symlinks and

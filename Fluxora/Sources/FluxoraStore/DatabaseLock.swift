@@ -1,6 +1,118 @@
 import Darwin
 import Foundation
 
+/// BUG-04: how the database's parent directory permissions
+/// are treated when opening the store / taking the lock.
+public enum DatabaseDirectoryPolicy: Sendable {
+    /// Fluxora-owned directory (the default Application
+    /// Support location): tighten to 0700 even if it
+    /// pre-exists looser, so database/WAL sidecars are
+    /// never reachable by other users (Phase 34 HIGH-S1).
+    case dedicated
+    /// User-chosen `--db` location: never change the mode
+    /// of a pre-existing directory Fluxora does not own
+    /// (it may be a shared folder); a leaf directory we
+    /// create ourselves is still made 0700. Database,
+    /// lock and sidecar files are tightened either way.
+    case preserveExisting
+}
+
+/// Shared leaf-directory preparation for lock and store.
+/// `mkdir(leaf, 0700)` decides creation atomically:
+/// success = we created it (tighten to 0700), EEXIST = it
+/// pre-existed (chmod only under `.dedicated`). This
+/// avoids the stat-then-create race where another process
+/// creates a shared folder between check and chmod.
+/// A symlinked or non-directory leaf is refused under
+/// both policies via O_NOFOLLOW, before any file is
+/// created inside it. `strict` (store) throws on any
+/// directory-open failure; non-strict (lock) tolerates
+/// opens that fail for other reasons (e.g. a 0300
+/// directory) but never ELOOP/ENOTDIR.
+enum DatabaseDirectory {
+    static func prepare(
+        _ directory: URL,
+        policy: DatabaseDirectoryPolicy,
+        strict: Bool
+    ) throws {
+        if mkdir(directory.path, mode_t(0o700)) == 0 {
+            tighten(directory)
+            return
+        }
+        switch errno {
+        case EEXIST:
+            break
+        case ENOENT:
+            // Missing intermediates: create the parent
+            // chain, then retry the atomic leaf mkdir.
+            do {
+                try FileManager.default.createDirectory(
+                    at: directory.deletingLastPathComponent(),
+                    withIntermediateDirectories: true,
+                    attributes: [.posixPermissions: 0o700]
+                )
+            } catch {
+                throw StoreError.sqlite(
+                    "could not create database directory "
+                        + "\(directory.path): "
+                        + error.localizedDescription
+                )
+            }
+            if mkdir(directory.path, mode_t(0o700)) == 0 {
+                tighten(directory)
+                return
+            }
+            guard errno == EEXIST else {
+                throw StoreError.sqlite(
+                    "could not create database directory "
+                        + "\(directory.path): "
+                        + String(cString: strerror(errno))
+                )
+            }
+        default:
+            throw StoreError.sqlite(
+                "could not create database directory "
+                    + "\(directory.path): "
+                    + String(cString: strerror(errno))
+            )
+        }
+        // Leaf pre-existed (or raced into existence).
+        let descriptor = open(
+            directory.path,
+            O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+        )
+        guard descriptor >= 0 else {
+            let code = errno
+            if strict || code == ELOOP || code == ENOTDIR {
+                throw StoreError.sqlite(
+                    "database directory \(directory.path) "
+                        + "is not a real directory: "
+                        + String(cString: strerror(code))
+                )
+            }
+            return
+        }
+        if policy == .dedicated {
+            _ = fchmod(descriptor, mode_t(0o700))
+        }
+        close(descriptor)
+    }
+
+    private static func tighten(_ directory: URL) {
+        // We just created the leaf; pin 0700 regardless
+        // of umask. Best-effort: mkdir already requested
+        // 0700.
+        let descriptor = open(
+            directory.path,
+            O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+        )
+        if descriptor >= 0 {
+            _ = fchmod(descriptor, mode_t(0o700))
+            close(descriptor)
+        }
+    }
+}
+
 /// Phase 22 (M4): single-owner lock for the download database.
 ///
 /// The store's crash recovery assumes one Fluxora process owns
@@ -24,13 +136,18 @@ public final class DatabaseLock: @unchecked Sendable {
     /// Lockfile location: the database path plus `.lock`.
     public let lockURL: URL
 
+    private let directoryPolicy: DatabaseDirectoryPolicy
     private let stateLock = NSLock()
     private var descriptor: Int32 = -1
 
     /// Creates the lock object for the database at
     /// `databaseURL`. Does not touch the filesystem or acquire
     /// anything; call `tryAcquire()` / `acquireOrThrow()`.
-    public init(databaseURL: URL) {
+    public init(
+        databaseURL: URL,
+        directoryPolicy: DatabaseDirectoryPolicy = .dedicated
+    ) {
+        self.directoryPolicy = directoryPolicy
         self.lockURL = URL(
             fileURLWithPath: databaseURL.path + ".lock"
         )
@@ -62,35 +179,13 @@ public final class DatabaseLock: @unchecked Sendable {
             return true
         }
         let directory = lockURL.deletingLastPathComponent()
-        do {
-            try FileManager.default.createDirectory(
-                at: directory,
-                withIntermediateDirectories: true,
-                attributes: [.posixPermissions: 0o700]
-            )
-        } catch {
-            throw StoreError.sqlite(
-                "could not create database directory "
-                    + "\(directory.path): "
-                    + error.localizedDescription
-            )
-        }
-        // Phase 34 (HIGH-S1): an already-existing
-        // directory may be looser than 0700; tighten
-        // through an O_NOFOLLOW descriptor before the
-        // lockfile (and, in the usual app/CLI order,
-        // the database + WAL) are created inside it.
-        // Best-effort, mirroring DownloadStore.
-        let directoryDescriptor = open(
-            directory.path,
-            O_RDONLY | O_DIRECTORY | O_NOFOLLOW
+        // BUG-04 + Phase 34: atomic leaf creation,
+        // symlink refusal, policy-conditional chmod.
+        try DatabaseDirectory.prepare(
+            directory,
+            policy: directoryPolicy,
+            strict: false
         )
-        if directoryDescriptor >= 0 {
-            _ = fchmod(
-                directoryDescriptor, mode_t(0o700)
-            )
-            close(directoryDescriptor)
-        }
         // O_NOFOLLOW: a planted symlink at the lockfile path
         // must fail, never redirect the lock (or the 0600
         // creation) onto another file.

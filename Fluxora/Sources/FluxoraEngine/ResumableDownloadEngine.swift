@@ -898,6 +898,7 @@ public struct ResumableDownloadEngine: Sendable {
     /// Opens (creating if needed) the store at `databaseURL`.
     public init(
         databaseURL: URL,
+        directoryPolicy: DatabaseDirectoryPolicy = .dedicated,
         minSegmentBytes: Int64 = 1_048_576,
         maxSegmentRetries: Int = 2,
         headTimeoutSeconds: TimeInterval = 3,
@@ -907,7 +908,10 @@ public struct ResumableDownloadEngine: Sendable {
         probeCache: ProbeCache? = nil
     ) throws {
         self.init(
-            store: try DownloadStore(url: databaseURL),
+            store: try DownloadStore(
+                url: databaseURL,
+                directoryPolicy: directoryPolicy
+            ),
             minSegmentBytes: minSegmentBytes,
             maxSegmentRetries: maxSegmentRetries,
             headTimeoutSeconds: headTimeoutSeconds,
