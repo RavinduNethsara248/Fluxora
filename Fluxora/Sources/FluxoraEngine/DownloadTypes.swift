@@ -87,6 +87,20 @@ extension DownloadError: CustomStringConvertible {
     }
 }
 
+/// BUG-05: whether a segment attempt that received its full
+/// remaining byte count may be treated as complete despite the
+/// error. Only benign transport endings qualify; filesystem,
+/// space, integrity and state errors must surface even when
+/// every byte arrived, because arrival is not durability.
+func partCompletionIsBenign(_ error: DownloadError) -> Bool {
+    switch error {
+    case .network, .truncated:
+        return true
+    default:
+        return false
+    }
+}
+
 // MARK: - Metadata
 
 /// Best-effort metadata from probing a URL (HEAD, with a ranged

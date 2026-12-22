@@ -277,6 +277,7 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
     /// False once pause/cancel/sibling-abort makes waiting
     /// pointless; checked every wait slice.
     private let throttleShouldContinue: @Sendable () -> Bool
+    private let fileSynchronizer: @Sendable (FileHandle) throws -> Void
 
     private let lock = NSLock()
     /// Phase 34 (C1): gate, not a bare continuation —
@@ -311,7 +312,10 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
         coordinator: WorkStealingCoordinator,
         persist: @escaping @Sendable (Int64, Bool) -> Void,
         rateLimiter: RateLimiter? = nil,
-        throttleShouldContinue: @escaping @Sendable () -> Bool = { true }
+        throttleShouldContinue: @escaping @Sendable () -> Bool = { true },
+        fileSynchronizer: @escaping @Sendable (FileHandle) throws -> Void = {
+            try $0.synchronize()
+        }
     ) {
         self.initialURL = initialURL
         self.item = item
@@ -326,6 +330,7 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
         self.persist = persist
         self.rateLimiter = rateLimiter
         self.throttleShouldContinue = throttleShouldContinue
+        self.fileSynchronizer = fileSynchronizer
         self.lastFlushedCursor = requestStart
         super.init()
     }
@@ -568,7 +573,7 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
         var flushedCursor: Int64?
         if dueByBytes || dueByTime {
             do {
-                try fileHandle?.synchronize()
+                try fileHandle.map(fileSynchronizer)
                 lastFlushedCursor = newCursor
                 lastPersistDate = now
                 flushedCursor = newCursor
@@ -675,7 +680,7 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
         var flushFailed = false
         if let fileHandle {
             do {
-                try fileHandle.synchronize()
+                try fileSynchronizer(fileHandle)
             } catch let syncError {
                 flushFailed = true
                 if failure == nil {
@@ -696,6 +701,13 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
 
         let failure = self.failure
         let received = bytesReceived
+        // BUG-05: a failed final flush means only bytes up to
+        // the last successful flush are durable; reporting all
+        // received bytes let downloadPart treat the part as
+        // complete and finalize unflushed data.
+        let durableReceived = flushFailed
+            ? max(0, lastFlushedCursor - requestStart)
+            : received
         let stoppedAtSplit = self.stoppedAtSplit
         let retryAfter = self.retryAfter
         lock.unlock()
@@ -721,7 +733,7 @@ final class ResumableSegmentDelegate: NSObject, URLSessionDataDelegate, @uncheck
             continuationGate.deliver(.failure(
                 ResumableSegmentAttemptError(
                     failure: failure,
-                    receivedThisAttempt: received,
+                    receivedThisAttempt: durableReceived,
                     retryAfter: retryAfter
                 )
             ))
@@ -857,6 +869,11 @@ public struct ResumableDownloadEngine: Sendable {
     /// unchanged (see ProbeCache.swift). Nil = no caching
     /// (default; zero behavior change).
     public var probeCache: ProbeCache?
+    /// BUG-05 test seam: how segment delegates flush the
+    /// partial file. Internal; production always synchronizes.
+    var fileSynchronizer: @Sendable (FileHandle) throws -> Void = {
+        try $0.synchronize()
+    }
 
     public init(
         store: DownloadStore,
@@ -2065,7 +2082,12 @@ public struct ResumableDownloadEngine: Sendable {
                     effectiveEnd,
                     cursor + attemptError.receivedThisAttempt
                 )
-                if cursor >= coordinator.effectiveEnd(partID: item.partID) {
+                // BUG-05: full receipt only completes the part
+                // for benign transport endings; flush/filesystem
+                // and other errors fall through to classification.
+                if cursor >= coordinator.effectiveEnd(partID: item.partID),
+                   case .download(let error) = attemptError.failure,
+                   partCompletionIsBenign(error) {
                     return
                 }
                 if handle.isCancelled {
@@ -2190,7 +2212,8 @@ public struct ResumableDownloadEngine: Sendable {
             throttleShouldContinue: {
                 !handle.isCancelled && !handle.isPaused
                     && !controller.isAborted
-            }
+            },
+            fileSynchronizer: fileSynchronizer
         )
         let delegateQueue = OperationQueue()
         delegateQueue.name = "FluxoraEngine.resumable-segment-\(item.segmentIndex)-part-\(item.partID)"
