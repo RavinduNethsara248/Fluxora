@@ -1558,14 +1558,16 @@ private struct DownloadRowView: View, Equatable {
         // categorize: false — destinationDirectory is
         // already the categorized folder; re-applying
         // made Documents/Documents (Phase 32).
+        // BUG-02: RetryRequest preserves the expected
+        // SHA-256 (and segment count) from the record.
+        let request = RetryRequest(record: record)
         model.add(
-            urlString: record.url,
-            destinationDirectory: URL(
-                fileURLWithPath: record.destinationDirectory
-            ),
-            priority: record.priority,
-            segments: nil,
-            categorize: false
+            urlString: request.urlString,
+            destinationDirectory: request.destinationDirectory,
+            priority: request.priority,
+            segments: request.segments,
+            categorize: false,
+            expectedSHA256: request.expectedSHA256
         )
     }
 
