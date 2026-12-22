@@ -2094,7 +2094,7 @@ final class AppModel: ObservableObject {
     private var terminationObserver: NSObjectProtocol?
     /// BUG-06: queue storage-error alert observer.
     private var queueStorageObserver: NSObjectProtocol?
-    static let queueStorageErrorNotification =
+    nonisolated static let queueStorageErrorNotification =
         Notification.Name("FluxoraQueueStorageError")
     /// Phase 24: willTerminate observer saving jobs.
     private var jobsTerminationObserver:
