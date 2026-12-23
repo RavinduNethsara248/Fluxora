@@ -6,9 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
+## [1.16.2] - 2026-12-23
 
-- Nothing yet.
+Audit-fix release: the bug findings from an external
+code audit (BUG-01 to BUG-08 and RISK-03) were
+adjudicated against the source, then fixed one PR at a
+time with regression tests and green CI. Two design-first
+risks (finalization recovery, multi-instance job history)
+remain open for a later release.
+
+### Fixed
+
+- Queue resume no longer discards segmented progress; resumed downloads re-fetch only incomplete ranges (byte-range regression tests)
+- Final flush failures are no longer swallowed in either download engine; durable bytes only are reported
+- Queue database read failures surface as a storage error instead of being reported as idle
+- UI Retry preserves the expected SHA-256 (and segment count); checksummed retries no longer divert to media/torrent sheets
+- Custom `--db` no longer chmods a pre-existing shared directory; symlinked database directories are refused
+- Pausing a non-resumable download warns first and leaves it paused instead of cancelling it
+- Media height caps are now hard caps: the yt-dlp selector no longer falls back to an unrestricted format, so sources with nothing at or below the cap fail instead of exceeding it
+- CLI distinguishes "database in use by another process" (exit 75) from filesystem locking errors (real error, exit 73); the app names storage problems instead of blaming another process
+- Media and torrent stderr is line-buffered before parsing, so split ERROR lines and split UTF-8 are no longer lost
+
+### Changed
+
+- Licence declarations aligned to MIT everywhere (the nested licence file, nested README and in-app Settings/About text previously said GPL-3.0-or-later; copies of v1.16.1 already downloaded still show the old in-app text)
+- Version unified to 1.16.2 across the app, CLI, bundle script (via the `VERSION` file), browser extension manifests and README
+- README corrections: Gatekeeper/notarization disclosure, named release ZIP with checksum, tool search directories (PATH ignored by design), optional sevenzip, `swift run FluxoraApp`, roadmap and test counts (890)
 
 ## [1.16.1] - 2026-12-21
 

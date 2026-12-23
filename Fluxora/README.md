@@ -2,13 +2,17 @@
 
 A native macOS download manager in Swift — segmented,
 resumable downloads with a priority queue, in a small SwiftUI
-app (~1.5 MB) plus a CLI. Zero external dependencies.
+app (~1.5 MB) plus a CLI. Zero external Swift package
+dependencies (media/torrent features use external tools,
+below).
 
 **Personal-use project.** Fluxora is built for the owner's own
 Mac, compiled with Command Line Tools only (no Xcode), and
 ad-hoc signed. It is not notarized or distributed through the
 App Store; copied to another Mac, Gatekeeper will warn on
-first launch (right-click → Open overrides).
+first launch (approve via System Settings → Privacy &
+Security → Open Anyway, or right-click → Open on older
+macOS; do not disable Gatekeeper).
 
 ## Features
 
@@ -82,7 +86,7 @@ Requirements: macOS 14+, Command Line Tools (Swift 6).
 
 ```bash
 swift build              # debug build (app, CLI, fixture)
-swift test               # 690 tests
+swift test               # 890 tests
 Scripts/build-app.sh     # release build + dist/Fluxora.app
 open dist/Fluxora.app
 cp -R dist/Fluxora.app /Applications/   # keep it
@@ -120,6 +124,7 @@ FluxoraCLI --version
 
 Ctrl-C during `download`/`run` pauses (exit 75); Ctrl-C again
 cancels. Exit codes: 0 success, 64 usage error, 70 failure,
+73 database could not be locked (filesystem error),
 75 paused or database owned by another Fluxora process.
 
 ## Data
@@ -146,15 +151,18 @@ macOS 14), system frameworks only:
 | `FluxoraMedia` | yt-dlp/ffmpeg discovery, progress parsing, runner |
 | `FluxoraTorrent` | aria2c discovery, magnet parsing, progress parsing, runner |
 | `FluxoraDiscover` | Internet Archive + Project Gutenberg search/parsers |
+| `FluxoraBridge` | Browser-extension / URL-scheme bridge |
+| `FluxoraOrganize` | Categories, job persistence, archive extraction |
 | `FluxoraApp` | SwiftUI interface |
 | `FluxoraCLI` | Command-line interface |
+| `FluxoraHTTPFixture` | Fixture executable (tests only, never bundled) |
 | `FluxoraHTTPFixtureSupport` | Loopback test server (tests only, never bundled) |
 
 ## Testing
 
-526 Swift Testing tests (41 core + 93 fixture + 154 engine +
-23 store + 62 media + 79 torrent + 51 organize +
-23 discover), including a
+890 Swift Testing tests (41 core + 93 fixture + 273 engine +
+44 store + 106 media + 133 torrent + 108 organize +
+49 discover + 43 bridge), including a
 deterministic
 loopback HTTP fixture
 server with 71 scenarios (ranges, truncation, redirects,
@@ -165,20 +173,21 @@ sites are contacted by tests.
 
 - Personal use: ad-hoc signing, no notarization/App Store,
   no auto-updates, no open-at-login
-- Browser extension (Phase 10) skipped for now
-- Media and torrent jobs are in-memory only (not in the
-  database); yt-dlp `--continue` / aria2 control files
-  resume partials on re-add
 - URLs with embedded credentials are rejected (no
   authenticated-download mechanism yet)
 - Downloads that cannot segment (unknown size, ranges
   unavailable, or a weak/missing ETag) cannot resume from
   progress: pausing discards the downloaded portion after
   a warning, and Resume restarts from the beginning
+- External tools are searched only in fixed locations:
+  yt-dlp/ffmpeg/aria2c in /opt/homebrew/bin,
+  /usr/local/bin and /usr/bin; optional sevenzip
+  (≥ 25.00, .7z/.rar) in the Homebrew prefixes only.
+  PATH is ignored by design
 
 ## License
 
-GPL-3.0-or-later. See LICENSE.
+MIT. See LICENSE.
 
 Fast media downloads (parallel fragments + aria2), adaptive segment counts, and clipboard link detection included.
 

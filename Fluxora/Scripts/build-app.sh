@@ -5,14 +5,14 @@
 # assembles a standard .app bundle under dist/, ad-hoc signed.
 # Ad-hoc signing is enough to run on this Mac; it is NOT
 # notarization and will not pass Gatekeeper cleanly on other
-# Macs. See Docs/APP.md.
+# Macs. See README.md.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
 APP_NAME="Fluxora"
 BUNDLE_ID="dev.ravindu.fluxora"
-VERSION="1.16.0"
+VERSION="$(cat VERSION)"
 DIST="dist"
 APP_DIR="$DIST/$APP_NAME.app"
 CONTENTS="$APP_DIR/Contents"
@@ -77,7 +77,7 @@ cat > "$CONTENTS/Info.plist" <<PLIST
          LaunchServices picks it up when the app is
          installed/run. The app validates every link
          (FluxoraBridge) and always shows a confirmation
-         sheet. See Docs/EXTENSION.md. -->
+         sheet. See README.md. -->
     <key>CFBundleURLTypes</key>
     <array>
         <dict>

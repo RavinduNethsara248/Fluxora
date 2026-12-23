@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Fluxora",
-  "version": "1.11.0",
+  "version": "1.16.2",
   "description": "Send links, media pages and magnet links to the Fluxora download manager on macOS.",
   "minimum_chrome_version": "116",
   "permissions": [

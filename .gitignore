@@ -16,3 +16,14 @@ __MACOSX/
 
 
 
+
+# Local data / secrets (defence in depth)
+*.sqlite3
+*.sqlite3-*
+*.app/
+.env
+.env.*
+*.p12
+*.p8
+*.pem
+*.key

@@ -574,7 +574,7 @@ public enum MediaArguments {
         var arguments: [String] = [
             // Predictable behavior regardless of any user
             // yt-dlp config file (also means no cookie/auth
-            // config is picked up — see Docs/MEDIA.md).
+            // config is picked up — see README.md).
             "--ignore-config",
             // Phase 23: never read ~/.netrc credentials,
             // even if a future config change re-enables

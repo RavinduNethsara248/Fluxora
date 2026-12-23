@@ -3750,7 +3750,7 @@ private struct SettingsView: View {
                 } footer: {
                     Text(
                         "Fluxora is free and open-source "
-                            + "software (GPL-3.0-or-later), "
+                            + "software (MIT), "
                             + "built natively for macOS."
                     )
                 }
@@ -4463,8 +4463,7 @@ private struct AboutView: View {
             Text(
                 "Designed and built for Ravindu's Mac. "
                     + "Free and open-source software "
-                    + "under the GNU General Public "
-                    + "License v3.0 or later."
+                    + "under the MIT License."
             )
             .font(.caption)
             .foregroundStyle(.secondary)

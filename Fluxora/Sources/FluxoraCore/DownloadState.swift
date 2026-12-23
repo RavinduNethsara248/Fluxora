@@ -1,8 +1,8 @@
 /// The states of a download's lifecycle.
 ///
 /// The authoritative transition table lives on
-/// `DownloadStateMachine.transitions`; it is documented in
-/// Docs/ARCHITECTURE.md and exhaustively tested.
+/// `DownloadStateMachine.transitions` and is exhaustively
+/// tested.
 ///
 /// Terminal semantics:
 /// - `completed` and `cancelled` are absolute terminals: no

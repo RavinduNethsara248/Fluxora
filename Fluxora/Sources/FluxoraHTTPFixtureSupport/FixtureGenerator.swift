@@ -108,7 +108,7 @@ public struct FixtureDescriptor: Sendable, Hashable {
 }
 
 /// Streaming SHA-256 over bounded chunks, backed by CryptoKit (the
-/// toolchain-verified module name; see Docs/TOOLCHAIN_VERIFY.md).
+/// toolchain-verified module name).
 ///
 /// `@unchecked Sendable` justification: all access to the underlying
 /// hasher is serialized through `lock`.

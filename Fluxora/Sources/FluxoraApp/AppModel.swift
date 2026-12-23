@@ -1269,10 +1269,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var ffmpegToolVersion:
         String?
 
-    /// App-visible version (Phase 24: 1.11.0). The
-    /// bundle version in Scripts/build-app.sh is the
-    /// coordinator's to bump to match.
-    static let appVersion = "1.16.0"
+    /// App-visible version. Keep in step with the
+    /// VERSION file and the CLI/extension versions.
+    static let appVersion = "1.16.2"
 
     /// Auto-categorization (Phase 12, default off): file
     /// downloads into Documents/Archives/Media/Images/

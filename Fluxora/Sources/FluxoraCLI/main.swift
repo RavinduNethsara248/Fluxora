@@ -46,7 +46,7 @@ extension Result {
 
 func printHelp() {
     print("""
-    Fluxora CLI v1.11.0
+    Fluxora CLI v1.16.2
 
     Usage:
       FluxoraCLI --help              Show this help
@@ -1983,7 +1983,7 @@ switch arguments[1] {
 case "--help", "-h":
     printHelp()
 case "--version", "-v":
-    print("Fluxora CLI v1.11.0")
+    print("Fluxora CLI v1.16.2")
 case "self-check":
     exit(selfCheck() ? CLIExit.ok : CLIExit.selfCheckFailed)
 case "range":
