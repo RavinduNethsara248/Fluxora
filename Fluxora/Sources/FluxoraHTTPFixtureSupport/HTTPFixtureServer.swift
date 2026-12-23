@@ -8,7 +8,7 @@ import Darwin
 /// A scenario defines how the fixture server answers requests for one
 /// exact path. One configurable scenario expresses the behavior of many
 /// HTTP-*/RANGE-*/RESUME-*/NET-*/ERROR-*/REDIRECT-*/DATA-* test
-/// scenarios (Docs/HTTP_SCENARIOS.md) rather than one endpoint per case.
+/// scenarios rather than one endpoint per case.
 ///
 /// Request ordinals below are 1-based per path: the first request a
 /// scenario receives has ordinal 1.

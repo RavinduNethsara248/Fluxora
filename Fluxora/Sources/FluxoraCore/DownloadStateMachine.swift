@@ -19,7 +19,7 @@ public struct DownloadStateError: Sendable, Hashable, Equatable, Error, CustomSt
 /// illegal transition never mutates state and never crashes; it
 /// returns `.failure(.invalidTransition(...))`.
 ///
-/// The table (also documented in Docs/ARCHITECTURE.md):
+/// The table:
 ///
 /// ```text
 /// created          -> inspecting, cancelled

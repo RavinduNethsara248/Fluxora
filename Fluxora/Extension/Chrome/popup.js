@@ -1,4 +1,4 @@
-// Fluxora popup (Phase 24, v1.11.0). Identical file in
+// Fluxora popup (Phase 24, v1.16.2). Identical file in
 // Chrome/ and Firefox/. Validation mirrors background.js
 // and the app-side FluxoraURL parser; the app re-checks
 // everything and always shows a confirmation sheet.

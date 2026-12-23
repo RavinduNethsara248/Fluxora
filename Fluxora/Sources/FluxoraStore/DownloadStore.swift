@@ -725,7 +725,7 @@ public final class DownloadStore: @unchecked Sendable {
     /// a time. A second live process calling this would pause the
     /// first process's in-flight downloads in the record (their
     /// transfers would still finish and overwrite the state).
-    /// Single-owner is the Phase 5 contract; see Docs/PERSISTENCE.md.
+    /// Single-owner is the Phase 5 contract; see README.md.
     @discardableResult
     public func recoverInterrupted() throws -> [DownloadRecord] {
         try withLock {

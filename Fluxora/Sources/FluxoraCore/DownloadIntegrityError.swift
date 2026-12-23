@@ -1,5 +1,4 @@
-/// Violations of the integrity contract (Docs/ARCHITECTURE.md,
-/// "Integrity contract"). The coordinator and persistence layers
+/// Violations of the integrity contract. The coordinator and persistence layers
 /// must surface these as failures; they must never be silently
 /// downgraded to a completed download.
 public enum DownloadIntegrityError: Sendable, Hashable, Equatable {

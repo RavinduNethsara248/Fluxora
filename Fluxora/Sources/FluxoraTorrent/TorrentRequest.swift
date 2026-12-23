@@ -12,7 +12,7 @@ public struct TorrentRequest: Sendable {
     /// completes. Default 0 = do not seed: aria2c exits as
     /// soon as the download finishes. Seeding is opt-in
     /// because it uses upload bandwidth/data and keeps the
-    /// user's IP visible to peers (see Docs/TORRENTS.md).
+    /// user's IP visible to peers (see README.md).
     public var seedMinutes: Int
     /// Global speed limit (Phase 12), bytes/second.
     /// nil = unlimited. Download only; seeding stays

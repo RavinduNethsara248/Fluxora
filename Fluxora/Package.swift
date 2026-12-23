@@ -1,7 +1,7 @@
 // swift-tools-version: 6.0
 //
 // Fluxora — native macOS download manager.
-// See Docs/ARCHITECTURE.md for module layout.
+// See README.md for module layout.
 //
 // Toolchain note: tools version 6.0 is the lowest that enables
 // Swift 6 language mode (strict concurrency), which the project
@@ -30,7 +30,7 @@ let package = Package(
         // Phase 7 native SwiftUI app (personal use, no Xcode
         // project): plain SwiftPM executable bundled into
         // Fluxora.app by Scripts/build-app.sh. Imports the same
-        // engine/queue/store as the CLI. See Docs/APP.md.
+        // engine/queue/store as the CLI. See README.md.
         .executableTarget(
             name: "FluxoraApp",
             dependencies: ["FluxoraCore", "FluxoraEngine", "FluxoraStore", "FluxoraMedia", "FluxoraTorrent", "FluxoraOrganize", "FluxoraDiscover", "FluxoraBridge"]
@@ -39,7 +39,7 @@ let package = Package(
         // Phase 24 (reviving Phase 10) URL-scheme bridge:
         // pure fluxora:// parser, tiny library so it is
         // unit-testable (app target is not). No
-        // dependencies. See Docs/EXTENSION.md.
+        // dependencies. See README.md.
         .target(
             name: "FluxoraBridge",
             path: "Sources/FluxoraBridge"
@@ -48,7 +48,7 @@ let package = Package(
         // Phase 9 media engine: yt-dlp/ffmpeg discovery,
         // argument building, progress parsing, process runner.
         // External tools are NOT bundled (Homebrew-installed,
-        // personal use); see Docs/MEDIA.md. No dependencies.
+        // personal use); see README.md. No dependencies.
         .target(
             name: "FluxoraMedia",
             path: "Sources/FluxoraMedia"
@@ -58,7 +58,7 @@ let package = Package(
         // parsing, argument building, progress parsing,
         // process runner. aria2 is NOT bundled
         // (Homebrew-installed, personal use); see
-        // Docs/TORRENTS.md. No dependencies.
+        // README.md. No dependencies.
         .target(
             name: "FluxoraTorrent",
             path: "Sources/FluxoraTorrent"
@@ -74,7 +74,7 @@ let package = Package(
         // Phase 13 authorized content discovery: Internet
         // Archive + Project Gutenberg search/parsers. Pure
         // helpers + URLSession client, no dependencies.
-        // See Docs/DISCOVERY.md.
+        // See README.md.
         .target(
             name: "FluxoraDiscover",
             path: "Sources/FluxoraDiscover"
@@ -90,8 +90,8 @@ let package = Package(
         ),
 
         // Phase 5 persistence: SQLite-backed download records.
-        // Depends only on FluxoraCore (record types are store-local;
-        // see Docs/PERSISTENCE.md for the state mapping). Links the
+        // Depends only on FluxoraCore (record types are
+        // store-local). Links the
         // system SQLite3 library shipped with macOS — still zero
         // external package dependencies.
         .target(

@@ -3,7 +3,7 @@ import Foundation
 
 /// The external command-line tool the torrent engine shells
 /// out to. aria2 is NOT bundled with Fluxora (personal use;
-/// installed via Homebrew — see Docs/TORRENTS.md). Chosen over
+/// installed via Homebrew — see README.md). Chosen over
 /// linking libtorrent: no C++ dependency in the app, a small
 /// well-tested binary, and the same subprocess pattern as the
 /// Phase 9 media engine (yt-dlp).

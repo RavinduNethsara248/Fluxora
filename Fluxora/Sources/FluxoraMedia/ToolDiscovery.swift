@@ -3,7 +3,7 @@ import Foundation
 
 /// External command-line tools the media engine shells out to.
 /// They are NOT bundled with Fluxora (personal use; installed
-/// via Homebrew — see Docs/MEDIA.md).
+/// via Homebrew — see README.md).
 public enum MediaTool: String, CaseIterable, Sendable {
     case ytDlp = "yt-dlp"
     case ffmpeg = "ffmpeg"

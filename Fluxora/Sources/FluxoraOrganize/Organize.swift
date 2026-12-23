@@ -168,9 +168,9 @@ public enum DownloadCategorizer {
 
 /// Global speed-limit choices (Settings). `bytesPerSecond`
 /// nil = off. Applied to media (yt-dlp `--limit-rate`) and
-/// torrent (aria2 `--max-download-limit`) downloads.
-/// Regular downloads are not throttled in Phase 12 — see
-/// Docs/ADVANCED.md for why.
+/// torrent (aria2 `--max-download-limit`) downloads;
+/// regular downloads are throttled by the engine's
+/// rate limiter.
 public enum SpeedLimit: Int, CaseIterable, Sendable {
     case off = 0
     case kb256 = 262_144

@@ -8,7 +8,7 @@ import Foundation
 /// `urn:btih:`). BitTorrent v2 `urn:btmh:` links are rejected
 /// with a clear error — aria2's v2 support is not relied on.
 /// Fluxora never searches for torrents; the user supplies the
-/// magnet link or `.torrent` file. See Docs/TORRENTS.md.
+/// magnet link or `.torrent` file. See README.md.
 public struct MagnetLink: Sendable, Equatable {
     /// Normalized info-hash: lowercase for hex, uppercase for
     /// base32 (the canonical spelling of each encoding).

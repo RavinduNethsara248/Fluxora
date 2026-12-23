@@ -1,4 +1,4 @@
-// Fluxora browser extension (Phase 24, v1.11.0). Sends
+// Fluxora browser extension (Phase 24, v1.16.2). Sends
 // URLs to the Fluxora app via the fluxora:// scheme. The
 // app always shows a confirmation sheet; nothing
 // downloads silently. No remote code, no analytics, no
