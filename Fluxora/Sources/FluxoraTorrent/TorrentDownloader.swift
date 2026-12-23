@@ -324,6 +324,7 @@ public final class TorrentDownloader: @unchecked Sendable {
             )
             runner.setOnExit { [weak self] status in
                 state.flushStdout()
+                state.flushStderr()
                 let wasCancelled = self?.markFinished() ?? false
                 state.markTerminated()
                 if wasCancelled {
@@ -410,6 +411,12 @@ private final class TorrentStreamState: @unchecked Sendable {
     private var stdoutBuffer = CappedLineBuffer(
         separators: [0x0A, 0x0D]
     )
+    /// RISK-03: stderr is line-buffered like stdout;
+    /// per-chunk decoding dropped split UTF-8 and
+    /// fragmented error lines.
+    private var stderrBuffer = CappedLineBuffer(
+        separators: [0x0A, 0x0D]
+    )
     private var terminated = false
     private var stderrTail = ""
     private var lastError: String?
@@ -465,30 +472,43 @@ private final class TorrentStreamState: @unchecked Sendable {
     }
 
     func consumeStderr(_ data: Data) {
-        let capped = data.suffix(
-            CappedLineBuffer.maxPartialLineBytes
-        )
-        guard !capped.isEmpty,
-              let text = String(
-                  data: Data(capped), encoding: .utf8
-              )
-        else { return }
+        guard !data.isEmpty else { return }
         lock.lock()
         if terminated {
             lock.unlock()
             return
         }
-        stderrTail += text
-        if stderrTail.count > 4_000 {
-            stderrTail = String(stderrTail.suffix(4_000))
-        }
-        lock.unlock()
+        // RISK-03: parse only complete lines; chunk
+        // boundaries respect neither lines nor UTF-8.
         // aria2 errors normally go to stdout, but parse
         // stderr lines too so nothing is missed.
-        for line in text.split(
-            whereSeparator: { $0.isNewline }
-        ) {
-            handle(line: String(line))
+        let lines = stderrBuffer.append(data)
+            .filter { !$0.isEmpty }
+        appendToStderrTail(lines)
+        lock.unlock()
+        for line in lines { handle(line: line) }
+    }
+
+    /// Parses a final unterminated stderr line at exit,
+    /// before `failureMessage` reads the tail.
+    func flushStderr() {
+        lock.lock()
+        let line = terminated ? nil : stderrBuffer.flush()
+        if let line, !line.isEmpty {
+            appendToStderrTail([line])
+        }
+        lock.unlock()
+        guard let line, !line.isEmpty else { return }
+        handle(line: line)
+    }
+
+    /// Caller must hold `lock`.
+    private func appendToStderrTail(_ lines: [String]) {
+        for line in lines {
+            stderrTail += line + "\n"
+        }
+        if stderrTail.count > 4_000 {
+            stderrTail = String(stderrTail.suffix(4_000))
         }
     }
 

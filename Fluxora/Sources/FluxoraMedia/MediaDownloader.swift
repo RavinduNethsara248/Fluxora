@@ -152,6 +152,7 @@ public final class MediaDownloader: @unchecked Sendable {
                 // The runner already drained the pipes with
                 // a bounded wait; flush any final line.
                 state.flushStdout()
+                state.flushStderr()
                 let wasCancelled = self?.markFinished() ?? false
                 state.markTerminated()
                 if wasCancelled {
@@ -235,6 +236,10 @@ private final class StreamState: @unchecked Sendable {
     private let continuation: AsyncStream<MediaEvent>.Continuation
     private let lock = NSLock()
     private var stdoutBuffer = CappedLineBuffer()
+    /// RISK-03: stderr is line-buffered like stdout;
+    /// per-chunk decoding dropped split UTF-8 and
+    /// fragmented ERROR lines.
+    private var stderrBuffer = CappedLineBuffer()
     private var terminated = false
     private var stderrTail = ""
     private var lastError: String?
@@ -289,47 +294,44 @@ private final class StreamState: @unchecked Sendable {
     }
 
     func consumeStderr(_ data: Data) {
-        // Cap the chunk before splitting (Phase 22): only
-        // the tail can matter for errors/progress.
-        let capped = data.suffix(
-            CappedLineBuffer.maxPartialLineBytes
-        )
-        guard !capped.isEmpty,
-              let text = String(
-                  data: Data(capped), encoding: .utf8
-              )
-        else { return }
+        guard !data.isEmpty else { return }
         lock.lock()
         if terminated {
             lock.unlock()
             return
         }
-        stderrTail += text
+        // RISK-03: parse only complete lines; chunk
+        // boundaries respect neither lines nor UTF-8.
+        let lines = stderrBuffer.append(data)
+        appendToStderrTail(lines)
+        lock.unlock()
+        for line in lines
+        where MediaStderrLineFilter.isInteresting(line) {
+            handle(line: line)
+        }
+    }
+
+    /// Parses a final unterminated stderr line at exit,
+    /// before `failureMessage` reads the tail.
+    func flushStderr() {
+        lock.lock()
+        let line = terminated ? nil : stderrBuffer.flush()
+        if let line { appendToStderrTail([line]) }
+        lock.unlock()
+        guard let line,
+              MediaStderrLineFilter.isInteresting(line)
+        else { return }
+        handle(line: line)
+    }
+
+    /// Caller must hold `lock`.
+    private func appendToStderrTail(_ lines: [String]) {
+        for line in lines {
+            stderrTail += line + "\n"
+        }
         if stderrTail.count > 4_000 {
             stderrTail = String(stderrTail.suffix(4_000))
         }
-        // yt-dlp writes ERROR lines to stderr; parse them
-        // too. aria2 summary/FILE lines are also accepted
-        // here in case an aria2/yt-dlp version routes the
-        // external downloader's output to stderr.
-        let errorLines = text
-            .split(whereSeparator: { $0.isNewline })
-            .map(String.init)
-            .filter {
-                $0.hasPrefix("ERROR:")
-                    || $0.hasPrefix("[#")
-                    || $0.hasPrefix("FILE:")
-                    // Phase 34: an already-downloaded
-                    // notice routed to stderr must still
-                    // surface, or the job looks like a
-                    // fresh fetch that produced the old
-                    // file.
-                    || $0.hasSuffix(
-                        "has already been downloaded"
-                    )
-            }
-        lock.unlock()
-        for line in errorLines { handle(line: line) }
     }
 
     private func handle(line: String) {
@@ -368,5 +370,22 @@ private final class StreamState: @unchecked Sendable {
             .joined(separator: "\n")
         if !tail.isEmpty { return tail }
         return "yt-dlp exited with code \(exitCode)."
+    }
+}
+
+/// RISK-03: which completed stderr lines are worth
+/// structured parsing. yt-dlp writes ERROR lines to
+/// stderr; aria2 summary/FILE lines are also accepted
+/// here in case an aria2/yt-dlp version routes the
+/// external downloader's output to stderr. Phase 34:
+/// an already-downloaded notice routed to stderr must
+/// still surface, or the job looks like a fresh fetch
+/// that produced the old file.
+enum MediaStderrLineFilter {
+    static func isInteresting(_ line: String) -> Bool {
+        line.hasPrefix("ERROR:")
+            || line.hasPrefix("[#")
+            || line.hasPrefix("FILE:")
+            || line.hasSuffix("has already been downloaded")
     }
 }

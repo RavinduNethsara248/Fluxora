@@ -463,3 +463,25 @@ struct Phase22TorrentToolTests {
             == 10 * 1024 * 1024)
     }
 }
+
+// RISK-03: torrent stderr twin — split chunks must
+// reassemble into complete lines before parsing.
+@Suite("RISK-03 torrent stderr buffering")
+struct Risk03TorrentStderrTests {
+    @Test func errorAndUtf8SplitAcrossChunks() {
+        var buffer = CappedLineBuffer(
+            separators: [0x0A, 0x0D]
+        )
+        #expect(buffer.append(Data("ERR".utf8)).isEmpty)
+        #expect(buffer.append(
+            Data("OR: café fermé\n".utf8)
+        ) == ["ERROR: café fermé"])
+        let full = Data("ERROR: résumé\n".utf8)
+        // Split inside the final é sequence.
+        let split = full.count - 2
+        #expect(buffer.append(full[..<split]).isEmpty)
+        #expect(buffer.append(full[split...])
+            == ["ERROR: résumé"])
+        #expect(buffer.flush() == nil)
+    }
+}
