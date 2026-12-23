@@ -27,6 +27,10 @@ enum CLIExit {
     /// Phase 22 (M4): another Fluxora process owns the
     /// database; retry after it exits. (EX_TEMPFAIL.)
     static let databaseInUse: Int32 = 75
+    /// BUG-08: locking failed on the filesystem
+    /// (permissions, symlink, ...); retrying will not
+    /// help, so this is not EX_TEMPFAIL. (EX_CANTCREAT.)
+    static let databaseError: Int32 = 73
 }
 
 extension Result {
@@ -129,6 +133,8 @@ func printHelp() {
       0  success
       64 usage error
       70 self-check or download failure
+      73 database could not be locked (filesystem
+         error; retrying will not help)
       75 download paused (resume it later), or database
          owned by another Fluxora process (retry later)
     """)
@@ -483,31 +489,37 @@ final class HeldDatabaseLock: @unchecked Sendable {
 }
 
 /// Mutating commands: claim ownership or refuse.
-/// Returns false (after printing why) when another
-/// Fluxora process — the app, or another CLI mutating
-/// command — already owns this database.
+/// Returns nil when ownership is held; otherwise the
+/// exit code to return, after printing why. BUG-08:
+/// held-by-other (exit 75, retry later) is reported
+/// separately from a filesystem locking failure
+/// (exit 73, retrying will not help). Fail-closed
+/// either way: no proven ownership, no mutation.
 func acquireDatabaseOwnership(
     database: URL,
     directoryPolicy: DatabaseDirectoryPolicy
-) -> Bool {
+) -> Int32? {
     let lock = DatabaseLock(
         databaseURL: database,
         directoryPolicy: directoryPolicy
     )
-    // Throws only on filesystem failure; treat that the
-    // same as held: a mutating command must not proceed
-    // without proven ownership.
-    guard (try? lock.tryAcquire()) == true else {
+    switch lock.acquireOutcome() {
+    case .acquired:
+        HeldDatabaseLock.shared.hold(lock)
+        return nil
+    case .heldByOther:
         print("error: the Fluxora database is in use by "
             + "another Fluxora process (the app or a CLI "
             + "command). This command changes downloads, "
             + "so it will not run at the same time. Quit "
             + "the other process, or use `list`/`queue` "
             + "(read-only) meanwhile.")
-        return false
+        return CLIExit.databaseInUse
+    case .filesystemError(let detail):
+        print("error: could not lock the Fluxora "
+            + "database: \(detail)")
+        return CLIExit.databaseError
     }
-    HeldDatabaseLock.shared.hold(lock)
-    return true
 }
 
 /// Read-only commands (`list`, `queue`): take the lock
@@ -676,11 +688,10 @@ func runDownload(arguments: [String]) -> Int32 {
             .appendingPathComponent("Downloads", isDirectory: true)
     }
 
-    guard acquireDatabaseOwnership(
+    if let exitCode = acquireDatabaseOwnership(
         database: database,
         directoryPolicy: directoryPolicy
-    )
-    else { return CLIExit.databaseInUse }
+    ) { return exitCode }
     guard let engine = makeEngine(
         database: database,
         directoryPolicy: directoryPolicy
@@ -778,11 +789,10 @@ func runResume(arguments: [String]) -> Int32 {
         print("usage: FluxoraCLI resume <id> [--db <path>]")
         return CLIExit.usageError
     }
-    guard acquireDatabaseOwnership(
+    if let exitCode = acquireDatabaseOwnership(
         database: database,
         directoryPolicy: directoryPolicy
-    )
-    else { return CLIExit.databaseInUse }
+    ) { return exitCode }
     guard let engine = makeEngine(
         database: database,
         directoryPolicy: directoryPolicy
@@ -819,11 +829,10 @@ func runCancelOrRemove(arguments: [String], remove: Bool) -> Int32 {
         print("usage: FluxoraCLI \(command) <id> [--db <path>]")
         return CLIExit.usageError
     }
-    guard acquireDatabaseOwnership(
+    if let exitCode = acquireDatabaseOwnership(
         database: database,
         directoryPolicy: directoryPolicy
-    )
-    else { return CLIExit.databaseInUse }
+    ) { return exitCode }
     guard let engine = makeEngine(
         database: database,
         directoryPolicy: directoryPolicy
@@ -989,11 +998,10 @@ func runQueueAdd(arguments: [String]) -> Int32 {
         directory = FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Downloads", isDirectory: true)
     }
-    guard acquireDatabaseOwnership(
+    if let exitCode = acquireDatabaseOwnership(
         database: database,
         directoryPolicy: directoryPolicy
-    )
-    else { return CLIExit.databaseInUse }
+    ) { return exitCode }
     guard let engine = makeEngine(
         database: database,
         directoryPolicy: directoryPolicy
@@ -1143,11 +1151,10 @@ func runQueueRun(arguments: [String]) -> Int32 {
         maxConcurrent = value
         index += 1
     }
-    guard acquireDatabaseOwnership(
+    if let exitCode = acquireDatabaseOwnership(
         database: database,
         directoryPolicy: directoryPolicy
-    )
-    else { return CLIExit.databaseInUse }
+    ) { return exitCode }
     guard let engine = makeEngine(
         database: database,
         directoryPolicy: directoryPolicy

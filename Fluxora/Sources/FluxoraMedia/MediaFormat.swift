@@ -85,9 +85,14 @@ public enum MediaFormat: String, CaseIterable, Sendable {
              .video720, .video480, .video360,
              .video240, .video144:
             let height = maxHeight ?? 720
+            // BUG-07: every alternative stays under the
+            // cap. No unrestricted `/b` fallback: a source
+            // with nothing at or below the cap (including
+            // unknown-height formats) fails instead of
+            // silently exceeding the promised maximum.
             return "bv*[height<=\(height)][ext=mp4]"
                 + "+ba[ext=m4a]/bv*[height<=\(height)]+ba"
-                + "/b[height<=\(height)]/b"
+                + "/b[height<=\(height)]"
         case .audioMP3:
             return "ba/b"
         case .audioM4A:

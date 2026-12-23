@@ -233,6 +233,20 @@ public final class DatabaseLock: @unchecked Sendable {
         return true
     }
 
+    /// BUG-08: classified acquisition outcome, so
+    /// callers never conflate "another process holds
+    /// the lock" (retry later) with a filesystem
+    /// failure (retrying will not help). Fail-closed
+    /// either way: only `.acquired` may mutate.
+    public func acquireOutcome() -> DatabaseLockOutcome {
+        do {
+            return try tryAcquire()
+                ? .acquired : .heldByOther
+        } catch {
+            return .filesystemError("\(error)")
+        }
+    }
+
     /// Acquires the lock or throws
     /// `StoreError.databaseLocked` with a message naming the
     /// lockfile, for callers that must not run without it.
@@ -256,4 +270,11 @@ public final class DatabaseLock: @unchecked Sendable {
             close(fd)
         }
     }
+}
+
+/// BUG-08: result of `DatabaseLock.acquireOutcome()`.
+public enum DatabaseLockOutcome: Equatable, Sendable {
+    case acquired
+    case heldByOther
+    case filesystemError(String)
 }

@@ -118,6 +118,55 @@ struct DatabaseLockTests {
         }
         #expect(try Data(contentsOf: target) == Data("keep".utf8))
     }
+
+    // BUG-08: outcome classification must separate
+    // held-by-other from filesystem failure.
+    @Test func acquireOutcomeClassification() throws {
+        let directory = try phase22StoreTempDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let databaseURL = directory
+            .appendingPathComponent("fluxora.sqlite3")
+        let first = DatabaseLock(databaseURL: databaseURL)
+        let second = DatabaseLock(databaseURL: databaseURL)
+        #expect(first.acquireOutcome() == .acquired)
+        #expect(second.acquireOutcome() == .heldByOther)
+        first.release()
+        #expect(second.acquireOutcome() == .acquired)
+        second.release()
+
+        // Symlinked lockfile: filesystem error, not held.
+        let target = directory.appendingPathComponent("victim")
+        try Data("keep".utf8).write(to: target)
+        let blockedURL = directory
+            .appendingPathComponent("blocked.sqlite3")
+        try FileManager.default.createSymbolicLink(
+            atPath: blockedURL.path + ".lock",
+            withDestinationPath: target.path
+        )
+        let blocked = DatabaseLock(databaseURL: blockedURL)
+        guard case .filesystemError = blocked.acquireOutcome()
+        else {
+            Issue.record("expected filesystemError outcome")
+            return
+        }
+        #expect(!blocked.isHeld)
+        #expect(try Data(contentsOf: target) == Data("keep".utf8))
+
+        // Parent path is a regular file: filesystem error.
+        let parentFile = directory.appendingPathComponent("file")
+        try Data("x".utf8).write(to: parentFile)
+        let nested = DatabaseLock(
+            databaseURL: parentFile
+                .appendingPathComponent("db.sqlite3")
+        )
+        guard case .filesystemError = nested.acquireOutcome()
+        else {
+            Issue.record("expected filesystemError outcome")
+            return
+        }
+    }
 }
 
 @Suite("Segment plan tiling (M13)")
