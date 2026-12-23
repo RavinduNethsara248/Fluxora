@@ -146,7 +146,10 @@ struct MediaArgumentsTests {
             request: request(format: .video720)
         )
         let selector = args[args.firstIndex(of: "-f")! + 1]
-        #expect(selector.contains("height<=720"))
+        // BUG-07: exact selector, no unrestricted `/b`.
+        #expect(selector == "bv*[height<=720][ext=mp4]"
+            + "+ba[ext=m4a]/bv*[height<=720]+ba"
+            + "/b[height<=720]")
     }
 
     @Test func qualityLadderCapsHeight() {
@@ -161,9 +164,15 @@ struct MediaArgumentsTests {
             )
             let selector =
                 args[args.firstIndex(of: "-f")! + 1]
-            #expect(
-                selector.contains("height<=\(height)")
-            )
+            #expect(selector == "bv*[height<=\(height)]"
+                + "[ext=mp4]+ba[ext=m4a]"
+                + "/bv*[height<=\(height)]+ba"
+                + "/b[height<=\(height)]")
+            for alternative in selector.split(separator: "/") {
+                #expect(
+                    alternative.contains("height<=\(height)")
+                )
+            }
             #expect(args.contains("--merge-output-format"))
             #expect(format.maxHeight == height)
             #expect(

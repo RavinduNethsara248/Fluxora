@@ -2129,6 +2129,12 @@ final class AppModel: ObservableObject {
     /// database and still work.
     private let databaseLock: DatabaseLock?
     @Published private(set) var databaseReadOnly = false
+    /// BUG-08: why this instance is read-only; names a
+    /// storage problem when locking failed on the
+    /// filesystem instead of blaming another process.
+    private let databaseReadOnlyMessage: String
+    /// BUG-08: short form for batch skip reasons.
+    private let databaseReadOnlyReason: String
     static let databaseLockedMessage =
         "Another Fluxora process is using the download "
         + "database, so this window is read-only: "
@@ -2306,9 +2312,38 @@ final class AppModel: ObservableObject {
         // recovery/queue against the first owner's rows.
         let databaseURL = DownloadStore.defaultURL()
         let lock = DatabaseLock(databaseURL: databaseURL)
-        // tryAcquire throws only on filesystem failure;
-        // either way, not owning means read-only (M4).
-        let ownsDatabase = (try? lock.tryAcquire()) == true
+        // BUG-08: held-by-other and filesystem failure
+        // both mean read-only (M4, fail-closed), but
+        // the alert must name the real cause.
+        let ownsDatabase: Bool
+        switch lock.acquireOutcome() {
+        case .acquired:
+            ownsDatabase = true
+            self.databaseReadOnlyMessage =
+                Self.databaseLockedMessage
+            self.databaseReadOnlyReason =
+                "database in use by another Fluxora "
+                + "process (read-only)"
+        case .heldByOther:
+            ownsDatabase = false
+            self.databaseReadOnlyMessage =
+                Self.databaseLockedMessage
+            self.databaseReadOnlyReason =
+                "database in use by another Fluxora "
+                + "process (read-only)"
+        case .filesystemError(let detail):
+            ownsDatabase = false
+            self.databaseReadOnlyMessage =
+                "Fluxora could not lock its download "
+                + "database (\(detail)), so this window "
+                + "is read-only: downloads will not "
+                + "start, resume, or change here. Check "
+                + "the storage problem and relaunch. "
+                + "Media and torrent downloads still work."
+            self.databaseReadOnlyReason =
+                "database could not be locked "
+                + "(storage problem, read-only)"
+        }
         self.databaseLock = lock
         self.databaseReadOnly = !ownsDatabase
         do {
@@ -2335,7 +2370,7 @@ final class AppModel: ObservableObject {
                 "Could not open the download database: \(error)"
         }
         if databaseReadOnly, store != nil {
-            alertMessage = Self.databaseLockedMessage
+            alertMessage = databaseReadOnlyMessage
         }
         // Phase 22 (M10): extractors must not outlive the
         // app. Registered once; the closure captures no
@@ -3524,7 +3559,7 @@ final class AppModel: ObservableObject {
             )
         }
         guard !databaseReadOnly else {
-            return fail(Self.databaseLockedMessage)
+            return fail(databaseReadOnlyMessage)
         }
         let effectiveDestination = DownloadCategorizer
             .destination(
@@ -3833,9 +3868,7 @@ final class AppModel: ObservableObject {
                     } else if self.databaseReadOnly {
                         skipped.append(Self.skipLine(
                             link,
-                            "database in use by another "
-                                + "Fluxora process "
-                                + "(read-only)"
+                            self.databaseReadOnlyReason
                         ))
                     } else if let queue = self.queue {
                         let effective = DownloadCategorizer
@@ -5103,7 +5136,7 @@ final class AppModel: ObservableObject {
     /// cancelled); the file itself is kept.
     func remove(id: UUID) {
         guard !databaseReadOnly else {
-            alertMessage = Self.databaseLockedMessage
+            alertMessage = databaseReadOnlyMessage
             return
         }
         guard let engine else { return }
@@ -5163,7 +5196,7 @@ final class AppModel: ObservableObject {
             async throws -> Void
     ) {
         guard !databaseReadOnly else {
-            alertMessage = Self.databaseLockedMessage
+            alertMessage = databaseReadOnlyMessage
             return
         }
         guard let queue else { return }
