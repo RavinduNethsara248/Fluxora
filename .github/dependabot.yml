@@ -1,0 +1,9 @@
+# Keep the pinned checkout action (and any future
+# actions) current; updates arrive as PRs and must pass
+# the same required Build on macOS check.
+version: 2
+updates:
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
