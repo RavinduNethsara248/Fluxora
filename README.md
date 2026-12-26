@@ -71,6 +71,10 @@ swift build
 
 To run during development, use `swift run FluxoraApp` from the same folder (the package has several executable products, so bare `swift run` is ambiguous). `swift run FluxoraCLI self-check` runs the core-logic checks, and `bash Scripts/build-app.sh` assembles `dist/Fluxora.app`. Only the Command Line Tools are needed; Xcode is not required.
 
+## Command Line
+
+See the [FluxoraCLI reference](docs/cli.md) for commands, options, examples, and exit codes.
+
 ## Tech Stack
 
 - **Language:** Swift
