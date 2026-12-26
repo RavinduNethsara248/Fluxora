@@ -120,6 +120,12 @@ The package has 10 production targets, 2 test-fixture targets, and 9 test target
 
 Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before opening an issue or pull request. For security issues, see [SECURITY.md](SECURITY.md).
 
+## Contributors
+
+Thanks to everyone who has contributed to Fluxora!
+
+[![Contributors](https://contrib.rocks/image?repo=RavinduNethsara248/Fluxora)](https://github.com/RavinduNethsara248/Fluxora/graphs/contributors)
+
 ## License
 
 Fluxora is released under the [MIT License](LICENSE).
