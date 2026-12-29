@@ -52,8 +52,9 @@ public struct DownloadProgress: Sendable, Hashable, Codable {
     }
 
     /// Estimated time to completion in seconds, or nil when the
-    /// total is unknown, no positive speed is measured, or the
-    /// transfer is already complete.
+    /// total is unknown or no positive speed is measured. Zero when
+    /// the transfer is already complete and a positive speed was
+    /// measured.
     public var estimatedSecondsRemaining: Double? {
         guard let total = totalBytes,
               let speed = bytesPerSecond, speed > 0

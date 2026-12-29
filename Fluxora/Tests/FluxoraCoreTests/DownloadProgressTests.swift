@@ -41,7 +41,7 @@ import Testing
     #expect(p.estimatedSecondsRemaining == nil)
 }
 
-@Test func completeProgressHasNoEta() {
+@Test func completeProgressHasZeroEta() {
     let p = DownloadProgress(totalBytes: 100, completedBytes: 100, bytesPerSecond: 10)!
     #expect(p.isComplete)
     #expect(p.fractionComplete == 1.0)
