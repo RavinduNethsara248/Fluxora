@@ -1,16 +1,16 @@
 # Fluxora browser extension
 
-The Fluxora browser extension sends a download link from Chrome or Firefox to the Fluxora app running on your Mac. It does not download files itself. The background script posts the link to the local Fluxora API at `http://localhost:8765/api/download`, and Fluxora takes it from there.
+The Fluxora browser extension sends a link from Chrome or Firefox to the Fluxora app on the same Mac. It does not download files itself. The background script opens a `fluxora://add` URL with the link in its `url` query item, and Fluxora shows a confirmation sheet before anything downloads. There is no local HTTP API.
 
 There are two builds in this folder, one per browser:
 
-- `Chrome/` is a Manifest V3 extension with a service worker background script.
-- `Firefox/` is a Manifest V2 extension with a background page.
+- `Chrome/` is a Manifest V3 extension with a service worker background script. It needs Chrome 116 or later.
+- `Firefox/` is also a Manifest V3 extension. It needs Firefox 128 or later.
 
 ## Before you start
 
-- Fluxora must be running on the same Mac, with its local API listening on port 8765. If Fluxora is not running, sending a link fails and the popup says so.
-- Keep the Fluxora app and the browser on the same machine. The extension always talks to `localhost`, so it cannot send links to Fluxora on another computer.
+- Install Fluxora on the same Mac as the browser, so the `fluxora://` URL scheme is registered.
+- The browser may ask for permission to open Fluxora the first time you send a link. Allow it, or the link will not reach the app.
 
 ## Load it in Chrome
 
@@ -29,32 +29,35 @@ After editing any file in `Chrome/`, return to `chrome://extensions` and click t
 3. Select the `manifest.json` file inside `Fluxora/Extension/Firefox`.
 4. Fluxora appears in the temporary extensions list and its icon is added to the toolbar.
 
-A temporary add-on is removed when Firefox closes, so repeat these steps after restarting Firefox. After editing any file in `Firefox/`, click **Reload** next to Fluxora on the same debugging page.
+A temporary add-on is removed when Firefox closes, so repeat these steps after restarting Firefox.
 
 ## Using it
 
-- Click the Fluxora toolbar icon to open the popup. It shows whether the local API is reachable, the current page URL, and a **Download with Fluxora** button.
-- Right-click a link and choose **Download with Fluxora** to send that link.
+- Click the Fluxora toolbar icon to open the popup. The popup shows the current page title, the page URL, a **Download current page** button, and the intercept toggle described below. If the current page is not an `http` or `https` page, it says so and disables the button.
+- Right-click a link and choose **Download link with Fluxora** to send that link.
 - Right-click a page and choose **Download this page with Fluxora** to send the page URL.
-- On YouTube, the popup also offers **Download Video** and **Download Audio** buttons when the current page is a YouTube video. The audio option asks Fluxora for the audio only format.
+- Right-click an image, video or audio element and choose **Download media with Fluxora** to send the media URL.
+
+In each case Fluxora opens with a confirmation sheet, so you can check the link before the download starts.
+
+## Intercepting browser downloads
+
+The popup has an **Intercept browser downloads** toggle, off by default. When it is on, a download the browser starts from an `http` or `https` link is cancelled and the link is sent to Fluxora instead, with the same confirmation sheet. Downloads that only exist inside the page, such as `blob:` and `data:` URLs, downloads started by other extensions, and downloads that need cookies or credentials are left with the browser. If you then choose to download in the browser after all, starting the same download again within 30 seconds is not intercepted a second time.
 
 ## Permissions
 
-Both manifests request the same permissions, apart from `storage`, which is Chrome only. Each one is used as follows:
+Both manifests request the same four permissions. There is no notifications permission and no host permission.
 
 | Permission | Why it is needed |
 | --- | --- |
-| `activeTab` | Reads the URL and title of the tab you are on when you open the popup or use a context menu item. |
-| `contextMenus` | Adds the **Download with Fluxora** and **Download this page with Fluxora** items to the right-click menu. |
-| `notifications` | Shows a notification when a download is sent to Fluxora or when sending fails. |
-| `storage` | Chrome only. Saves the last 20 downloads sent from the popup in local extension storage. |
-| `http://localhost:8765/*` | Lets the extension call the Fluxora local API to check its status and send download links. No other host is contacted. |
-
-The Chrome build declares `http://localhost:8765/*` under `host_permissions`, which is the Manifest V3 way of asking for that access. The Firefox build lists it in `permissions`, as Manifest V2 expects.
+| `activeTab` | Reads the URL and title of the tab you are on when you open the popup, so the popup can show and send the current page. |
+| `contextMenus` | Adds the **Download link with Fluxora**, **Download this page with Fluxora** and **Download media with Fluxora** items to the right-click menu. |
+| `downloads` | Watches for downloads the browser starts, and cancels them when intercept is on, so the link can go to Fluxora instead. |
+| `storage` | Saves the intercept toggle setting in local extension storage, so it is remembered between sessions. |
 
 ## Troubleshooting
 
-- **Popup says Fluxora is not running.** Start Fluxora and check that its local API is enabled. The extension checks `http://localhost:8765/api/status` when the popup opens.
-- **Context menu items are missing.** Reload the extension. Chrome creates the menu items when the extension is installed, and Firefox creates them when the background script starts.
-- **Changes do not take effect.** Browsers cache the loaded copy. Reload the extension as described above after every edit.
-- **Firefox removed the extension.** Temporary add-ons do not survive a restart. Load it again from `about:debugging`.
+- **Nothing happens when you send a link.** Check that Fluxora is installed on this Mac, and that the browser is allowed to open `fluxora://` links. If the browser asked and you declined, reset that permission in the browser site settings and try again.
+- **Context menu items are missing.** Reload the extension. The menu items are created when the extension is installed or updated.
+- **The popup button is disabled.** The current page is not an `http` or `https` page, for example a browser settings page or a local file. Open a normal web page and try again.
+- **A download was not intercepted.** Check the intercept toggle is on in the popup. Downloads from `blob:` or `data:` URLs, other extensions, or links that need cookies or credentials stay in the browser by design.
