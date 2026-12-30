@@ -10,7 +10,7 @@ This reference follows the built in help printed by `printHelp()` in `Fluxora/So
 FluxoraCLI <command> [arguments] [options]
 ```
 
-Running with no arguments prints the help text and exits with code 64. `--help` or `-h` prints the help text, `--version` or `-v` prints the version, and a bare `http` or `https` URL is shorthand for `download`.
+Running with no arguments prints the help text and exits with code 64. `--help` or `-h` prints the help text, `--version` or `-v` prints the version,.
 
 ## Global option
 
@@ -29,28 +29,28 @@ FluxoraCLI download <url> [--to <directory>] [--sha256 <hex>]
     [--segments <n>] [--db <path>]
 ```
 
-Downloads now and waits until it finishes. A media page URL is routed to the media download automatically, at the best quality, as MP4. Ctrl-C cancels, and re-running resumes.
+Downloads now and waits until it finishes. Ctrl-C pauses the download and exits with code 75, and re-running resumes it.
 
 | Option | Description |
 | --- | --- |
 | `--to <directory>` | Destination directory. The default is `~/Downloads`. |
 | `--sha256 <hex>` | Expected SHA-256 of the finished file. The download fails if it does not match. |
-| `--segments <n>` | Parallel segments, from 1 to 16. The default is 8. |
+| `--segments <n>` | Parallel segments, from 1 to 16. The default is adaptive, based on the file size. |
 
 ### add
 
 ```text
 FluxoraCLI add <url> [<url> ...] [--to <directory>]
-    [--sha256 <hex>] [--segments <n>] [--priority <0-2>]
-    [--at "yyyy-MM-dd HH:mm"] [--db <path>]
+    [--sha256 <hex>] [--segments <n>] [--priority <n>]
+    [--at <time>] [--db <path>]
 ```
 
 Queues one or more downloads without starting them. It takes the same `--to`, `--sha256` and `--segments` options as `download`, plus:
 
 | Option | Description |
 | --- | --- |
-| `--priority <0-2>` | Queue priority. |
-| `--at "yyyy-MM-dd HH:mm"` | Schedule for a local date and time, for example `--at "2026-01-15 09:30"`. |
+| `--priority <n>` | Queue priority, as any integer. |
+| `--at <time>` | Schedule for a time given as an ISO 8601 timestamp, or a delay such as `+90s` or `+5m`. |
 
 ### run
 
@@ -86,7 +86,7 @@ FluxoraCLI media <url> [--to <directory>] [--audio]
     [--quality <height>] [--720] [--no-fast] [--playlist]
 ```
 
-Downloads video or audio through yt-dlp. The default is the best video, as MP4, using the fast path. It needs yt-dlp and ffmpeg, so see the README for setup. Ctrl-C cancels, and re-running resumes.
+Downloads video or audio through yt-dlp. The default is the best video, as MP4, using the fast path. It needs yt-dlp and ffmpeg, so see the README for setup. Ctrl-C pauses the download and exits with code 75, and re-running resumes it.
 
 | Option | Description |
 | --- | --- |
@@ -114,7 +114,7 @@ Downloads a torrent through aria2, which needs aria2c, so see the README for set
 | `--select-file=<1,3>` | Download only the listed file numbers, as shown by `--show-files`. |
 | `--show-files` | List the files inside a torrent with their numbers and sizes, then exit. For a magnet link the list is fetched from peers, metadata only, taking up to about 60 seconds. |
 
-Ctrl-C cancels, and re-running resumes.
+Ctrl-C pauses the download and exits with code 75, and re-running resumes it.
 
 ### discover
 
