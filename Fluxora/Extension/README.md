@@ -1,8 +1,6 @@
 # Fluxora browser extension
 
-The Fluxora browser extension sends a link from Chrome or Firefox to the Fluxora app on the same Mac. It does not download files itself. The background script opens a `fluxora://add` URL with the link in its `url` query item, and Fluxora shows a confirmation sheet before anything downloads. There is no local HTTP API.
-
-There are two builds in this folder, one per browser:
+The Fluxora browser extension sends a link from Chrome or Firefox to the Fluxora app on the same Mac. There are two builds in this folder, one per browser:
 
 - `Chrome/` is a Manifest V3 extension with a service worker background script. It needs Chrome 116 or later.
 - `Firefox/` is also a Manifest V3 extension. It needs Firefox 128 or later.
@@ -42,7 +40,7 @@ In each case Fluxora opens with a confirmation sheet, so you can check the link 
 
 ## Intercepting browser downloads
 
-The popup has an **Intercept browser downloads** toggle, off by default. When it is on, a download the browser starts from an `http` or `https` link is cancelled and the link is sent to Fluxora instead, with the same confirmation sheet. Downloads that only exist inside the page, such as `blob:` and `data:` URLs, downloads started by other extensions, and downloads that need cookies or credentials are left with the browser. If you then choose to download in the browser after all, starting the same download again within 30 seconds is not intercepted a second time.
+The popup has an **Intercept browser downloads** toggle, off by default. When it is on, a download the browser starts is cancelled and its URL is sent to Fluxora instead.
 
 ## Permissions
 
@@ -51,13 +49,12 @@ Both manifests request the same four permissions. There is no notifications perm
 | Permission | Why it is needed |
 | --- | --- |
 | `activeTab` | Reads the URL and title of the tab you are on when you open the popup, so the popup can show and send the current page. |
-| `contextMenus` | Adds the **Download link with Fluxora**, **Download this page with Fluxora** and **Download media with Fluxora** items to the right-click menu. |
-| `downloads` | Watches for downloads the browser starts, and cancels them when intercept is on, so the link can go to Fluxora instead. |
+| `contextMenus` | Adds the **Download link with Fluxora**, **Download this page with Fluxora** and **Download media with Fluxora** menu items. |
+| `downloads` | Watches for downloads the browser starts, and cancels them when intercept is on, so they can be sent to Fluxora. |
 | `storage` | Saves the intercept toggle setting in local extension storage, so it is remembered between sessions. |
 
 ## Troubleshooting
 
-- **Nothing happens when you send a link.** Check that Fluxora is installed on this Mac, and that the browser is allowed to open `fluxora://` links. If the browser asked and you declined, reset that permission in the browser site settings and try again.
-- **Context menu items are missing.** Reload the extension. The menu items are created when the extension is installed or updated.
-- **The popup button is disabled.** The current page is not an `http` or `https` page, for example a browser settings page or a local file. Open a normal web page and try again.
-- **A download was not intercepted.** Check the intercept toggle is on in the popup. Downloads from `blob:` or `data:` URLs, other extensions, or links that need cookies or credentials stay in the browser by design.
+- **Nothing happens when you send a link.** Check that Fluxora is installed on this Mac, and that the browser is allowed to open `fluxora://` links. On an internal browser page such as `chrome://` or `about:`, the popup disables its button, so try a normal web page.
+- **The icon is missing.** In Chrome, pin Fluxora from the puzzle piece menu. In Firefox, a temporary add-on disappears when Firefox closes, so load it again.
+- **A download still happens in the browser.** Check that the intercept toggle is on in the popup. Intercept only applies while the toggle is on.
