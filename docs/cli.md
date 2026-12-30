@@ -10,7 +10,7 @@ This reference follows the built in help printed by `printHelp()` in `Fluxora/So
 FluxoraCLI <command> [arguments] [options]
 ```
 
-Running with no arguments prints the help text and exits with code 64. `--help` or `-h` prints the help text, `--version` or `-v` prints the version,.
+Running with no arguments prints the help text and exits with code 64. `--help` or `-h` prints the help text, `--version` or `-v` prints the version.
 
 ## Global option
 
