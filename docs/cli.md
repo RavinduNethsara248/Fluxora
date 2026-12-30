@@ -10,7 +10,7 @@ This reference follows the built in help printed by `printHelp()` in `Fluxora/So
 FluxoraCLI <command> [arguments] [options]
 ```
 
-Running with no arguments, or with `--help` or `-h`, prints the help text. `--version` or `-v` prints the version, and a bare `http` or `https` URL is shorthand for `download`.
+Running with no arguments prints the help text and exits with code 64. `--help` or `-h` prints the help text, `--version` or `-v` prints the version, and a bare `http` or `https` URL is shorthand for `download`.
 
 ## Global option
 
@@ -58,7 +58,7 @@ Queues one or more downloads without starting them. It takes the same `--to`, `-
 FluxoraCLI run [--max-concurrent <n>] [--db <path>]
 ```
 
-Runs queued downloads until the queue is empty. `--max-concurrent <n>` sets how many downloads run at once, and the default is 3.
+Processes the queue until it is idle, waiting for scheduled and retry items. `--max-concurrent <n>` sets how many downloads run at once, and the default is 3.
 
 ### list and queue
 
@@ -67,7 +67,7 @@ FluxoraCLI list [--db <path>]
 FluxoraCLI queue [--db <path>]
 ```
 
-`list` shows all downloads. `queue` shows queued downloads only. Both are read only.
+`list` shows all downloads. `queue` shows queued, active and paused items. Both are read only.
 
 ### resume, cancel and remove
 
@@ -101,7 +101,7 @@ Downloads video or audio through yt-dlp. The default is the best video, as MP4, 
 
 ```text
 FluxoraCLI torrent <magnet|.torrent> [--to <directory>]
-    [--seed-minutes <n>] [--select-file <1,3>]
+    [--seed-minutes <n>] [--select-file=<1,3>]
 FluxoraCLI torrent --show-files <magnet|.torrent>
 ```
 
@@ -111,7 +111,7 @@ Downloads a torrent through aria2, which needs aria2c, so see the README for set
 | --- | --- |
 | `--to <directory>` | Destination directory. |
 | `--seed-minutes <n>` | Minutes to seed after completion. The default is no seeding. |
-| `--select-file <1,3>` | Download only the listed file numbers, as shown by `--show-files`. |
+| `--select-file=<1,3>` | Download only the listed file numbers, as shown by `--show-files`. |
 | `--show-files` | List the files inside a torrent with their numbers and sizes, then exit. For a magnet link the list is fetched from peers, metadata only, taking up to about 60 seconds. |
 
 Ctrl-C cancels, and re-running resumes.
@@ -130,23 +130,23 @@ Searches the Internet Archive, which is the default source, or Project Gutenberg
 FluxoraCLI self-check
 ```
 
-Runs the built in checks. It makes no network requests and downloads nothing.
+Runs the core-logic checks. It makes no network requests and downloads nothing.
 
 ### states
 
 ```text
-FluxoraCLI states
+FluxoraCLI states <state>
 ```
 
-Lists the download states the CLI knows about.
+Lists the allowed next states for the given download state.
 
 ### range
 
 ```text
-FluxoraCLI range <url> <start> <end>
+FluxoraCLI range <start> <end>
 ```
 
-Fetches the byte range from `<start>` to `<end>` of a URL and prints the response headers, which is useful for checking whether a server supports ranged requests.
+Prints the HTTP Range header for the given byte range. It takes no URL and downloads nothing.
 
 ## Exit codes
 
@@ -168,8 +168,8 @@ FluxoraCLI list
 FluxoraCLI queue
 FluxoraCLI media https://example.com/watch --720
 FluxoraCLI torrent --show-files "magnet:?xt=urn:btih:..."
-FluxoraCLI torrent "magnet:?xt=urn:btih:..." --select-file 1,3 --seed-minutes 10
+FluxoraCLI torrent "magnet:?xt=urn:btih:..." --select-file=1,3 --seed-minutes 10
 FluxoraCLI discover "pride and prejudice" --source gutenberg
-FluxoraCLI states
-FluxoraCLI range https://example.com/file.zip 0 1023
+FluxoraCLI states queued
+FluxoraCLI range 0 1023
 ```
