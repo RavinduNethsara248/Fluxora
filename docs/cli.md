@@ -162,7 +162,7 @@ Prints the HTTP Range header for the given byte range. It takes no URL and downl
 
 ```sh
 FluxoraCLI download https://example.com/file.zip --to ~/Downloads --segments 4
-FluxoraCLI add https://example.com/a.zip https://example.com/b.zip --priority 1 --at "2026-01-15 09:30"
+FluxoraCLI add https://example.com/a.zip https://example.com/b.zip --priority 1 --at "2026-01-15T09:30:00+05:30"
 FluxoraCLI run --max-concurrent 2
 FluxoraCLI list
 FluxoraCLI queue
